@@ -428,6 +428,11 @@ await test('disallowed source gets 403 on HTTP', async () => {
   const result = await requestOnce({ port: proxyDenied.port, path: '/', headers: { host: `100.64.0.5:${String(proxyDenied.port)}` } })
   assert.equal(result.status, 403)
   assert.match(result.body, /not in the allowlist/)
+  // The rejected source must be named: without it, "wrong source", "empty
+  // allowlist", and "the running instance still has an older allowlist" are
+  // indistinguishable from the browser, and all three look like a plain 403.
+  assert.match(result.body, /source address 203\.0\.113\.9 is not in the allowlist/, 'the 403 names the source it saw')
+  assert.match(result.body, /Settings → Plugins → LAN Proxy/, 'the 403 says where to fix it')
 })
 
 await test('disallowed source gets 403 on upgrade', async () => {

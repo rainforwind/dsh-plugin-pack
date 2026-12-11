@@ -515,8 +515,15 @@ async function startProxy(options) {
   const server = createHttpServer((request, response) => {
     const gate = allowedFor(request)
     if (!gate.allowed) {
+      // Name the rejected source. Without it a 403 says only that *something*
+      // is not allowed, which leaves the reader guessing between "the source is
+      // wrong", "the allowlist is empty", and "the running instance still uses
+      // an older allowlist" — the three cases that look identical on the wire.
       response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
-      response.end('dsh-lan-proxy: source address is not in the allowlist\n')
+      response.end(
+        `dsh-lan-proxy: source address ${gate.source} is not in the allowlist; ` +
+          'add it in Settings → Plugins → LAN Proxy\n',
+      )
       return
     }
     const incomingAuthority = typeof request.headers['host'] === 'string' ? request.headers['host'] : ''
