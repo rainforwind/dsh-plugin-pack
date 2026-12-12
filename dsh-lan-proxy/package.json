@@ -1,6 +1,6 @@
 {
   "name": "dsh-lan-proxy",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Reverse-proxy the loopback-only DSH Web GUI onto configured LAN/Tailscale client IPs: own bind host/port plus a source-IP allowlist, configured live from the dsh-lan-proxy entry config or its Settings page.",
   "type": "module",
   "main": "lib/index.js",
@@ -8,6 +8,9 @@
     ".": "./lib/index.js",
     "./client": "./client/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "engines": {
+    "dsh": "^0.2.2-rc.2 || ^0.3.0-rc.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
@@ -20,7 +23,6 @@
     "client": {
       "inject": [
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-settings-plugins",
         "@deepseek-ai/dsh-client-ui-plugin-manager"
       ],
       "platform": "web",

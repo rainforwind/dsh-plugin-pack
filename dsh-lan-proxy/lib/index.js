@@ -49,8 +49,18 @@ const TARGET_PORT_TIMEOUT_MS = 15000
 const TARGET_PORT_POLL_MS = 100
 /** Maximum LAN URLs printed on one banner (one line each, keeps the boot log short). */
 const MAX_BANNER_URLS = 6
+/** Delay between banner retries while the Token provider is still loading. */
+const URL_RETRY_MS = 1000
+/** How many times the banner waits for a tokenized entry URL before giving up. */
+const URL_RETRY_LIMIT = 20
 /** `globalThis` property the index injection publishes for the settings page. */
 const LAN_URL_GLOBAL = '__DSH_LAN_PROXY_URLS__'
+/**
+ * Authenticated JSON route the settings card refreshes from. The Desktop shell
+ * serves its application document from a bundled static index and never runs
+ * the Host's index injections, so the global above is unavailable there.
+ */
+const LAN_INFO_PATH = '/dsh-lan-proxy/urls'
 /** First delay before retrying a bind that cannot be satisfied yet. */
 const RETRY_MIN_MS = 5000
 /** Backoff ceiling while an interface is merely absent (VPN/Tailscale up soon). */
@@ -447,10 +457,61 @@ function advertisedAddresses(host) {
   return [{ family: text.includes(':') ? 6 : 4, text }]
 }
 
-/** Build the authenticated URL for one advertised address. */
-function authenticatedLanUrl(connection, address, port) {
+/**
+ * Read the tokenized login URL a composed authentication provider publishes
+ * for one base URL.
+ *
+ * dsh 0.2.2 removed `connection.authenticatedUrl`: the Token provider
+ * (`@deepseek-ai/dsh-host-authentication-token`) now owns the process launch
+ * token and contributes its signed URL through `webserver/entry-url`. That
+ * listener appends `?token=…` to the supplied base URL while preserving its
+ * authority, path, and other query fields — so asking for a LAN base URL is
+ * enough; this plugin never has to read the token or any other plugin's
+ * private service.
+ *
+ * @param ctx - plugin context carrying the composed `webServer`.
+ * @param baseUrl - clean URL whose authority the login URL must keep.
+ * @returns the tokenized URL, or undefined while no provider publishes one.
+ */
+function publishedLoginUrl(ctx, baseUrl) {
+  const webServer = ctx.get('webServer')
+  if (webServer === undefined) return undefined
+  const entries = []
+  try {
+    // Same collection call the shipped Remote-connection plugin makes; a
+    // throwing listener must not take the proxy banner down with it.
+    ctx.emit(webServer, 'webserver/entry-url', baseUrl, entries)
+  } catch {
+    return undefined
+  }
+  let root
+  try {
+    root = new URL(baseUrl)
+  } catch {
+    return undefined
+  }
+  for (const entry of entries) {
+    let url
+    try {
+      url = new URL(entry.url)
+    } catch {
+      continue
+    }
+    if (url.origin !== root.origin || url.pathname !== root.pathname) continue
+    if (url.searchParams.getAll('token').length !== 1) continue
+    if (url.searchParams.get('token')) return entry.url
+  }
+  return undefined
+}
+
+/**
+ * Build the tokenized URL for one advertised address.
+ * @returns the login URL, or undefined while the Token provider has not
+ *   published its entry yet (the process is still starting).
+ */
+function authenticatedLanUrl(ctx, address, port) {
   const authority = address.family === 6 ? `[${address.text}]` : address.text
-  return connection.authenticatedUrl(`http://${authority}:${String(port)}/`)
+  return publishedLoginUrl(ctx, `http://${authority}:${String(port)}/`)
 }
 
 /** Sleep used by the target-port wait; unref'd so it never holds the process open. */
@@ -709,12 +770,22 @@ function applyPlugin(ctx, config) {
   let retryDelay = RETRY_MIN_MS
   /** What we are currently waiting for, so the wait is announced once. */
   let waiting = null
+  /** Pending banner retry while the Token provider is still loading, or null. */
+  let urlRetry = null
+  /** Banner retries already spent on the current listener. */
+  let urlRetries = 0
   const log = (message) => console.log(`${LOG_PREFIX} ${message}`)
 
   const clearRetry = () => {
     if (retry === null) return
     clearTimeout(retry)
     retry = null
+  }
+
+  const clearUrlRetry = () => {
+    if (urlRetry === null) return
+    clearTimeout(urlRetry)
+    urlRetry = null
   }
 
   /**
@@ -758,42 +829,78 @@ function applyPlugin(ctx, config) {
   }
 
   /**
+   * Wait a second for the Token provider's `webserver/entry-url` listener.
+   * That plugin registers it after its async activation, which usually settles
+   * just after our listener binds; the banner is deferred rather than printed
+   * without the token.
+   */
+  const scheduleUrlRetry = () => {
+    if (urlRetry !== null) return
+    if (urlRetries >= URL_RETRY_LIMIT) {
+      const active = listener
+      if (active !== null) active.urlsPrinted = true
+      log('LAN URLs pending: no plugin published a tokenized entry URL (is the Token provider mounted?)')
+      return
+    }
+    urlRetries += 1
+    urlRetry = setTimeout(() => {
+      urlRetry = null
+      printLanUrls()
+    }, URL_RETRY_MS)
+    urlRetry.unref?.()
+  }
+
+  /**
    * Print the reachable LAN URLs once, carrying the process token so a remote
-   * device can complete the same `?token=` → cookie exchange. Deferred until
-   * the Connection service exists, because it owns the token.
+   * device can complete the same `?token=` → cookie exchange. The token is
+   * read from the URL the Token provider publishes for our LAN authority.
    */
   const printLanUrls = () => {
     const active = listener
     if (active === null || active.urlsPrinted) return
-    const connection = ctx.get('connection')
-    if (connection === undefined) {
-      log('LAN URLs pending: waiting for the Connection service to supply the auth token')
+    if (ctx.get('webServer') === undefined) return
+    const addresses = advertisedAddresses(active.config.host).slice(0, MAX_BANNER_URLS)
+    if (addresses.length === 0) {
+      active.urlsPrinted = true
+      log('no non-internal addresses found for LAN URLs')
+      return
+    }
+    const urls = addresses.map((address) => authenticatedLanUrl(ctx, address, active.handle.port))
+    if (urls.some((url) => url === undefined)) {
+      scheduleUrlRetry()
       return
     }
     active.urlsPrinted = true
-    const urls = advertisedAddresses(active.config.host).slice(0, MAX_BANNER_URLS)
-    for (const address of urls) {
-      log(`LAN: ${authenticatedLanUrl(connection, address, active.handle.port)}`)
-    }
-    if (urls.length === 0) log('no non-internal addresses found for LAN URLs')
+    for (const url of urls) log(`LAN: ${url}`)
   }
 
   /**
-   * The authenticated URLs the settings page offers for copying. Empty until
-   * the listener is bound and the Connection service supplies the token.
+   * The tokenized URLs the settings page offers for copying. Rebuilt on every
+   * index render, so a page loaded before the Token provider settles fills in
+   * its copy buttons on the next refresh.
    */
   const lanUrlEntries = () => {
     const active = listener
     if (active === null) return []
-    const connection = ctx.get('connection')
-    if (connection === undefined) return []
     return advertisedAddresses(active.config.host)
       .slice(0, MAX_BANNER_URLS)
-      .map((address) => ({
-        family: address.family,
-        address: address.text,
-        url: authenticatedLanUrl(connection, address, active.handle.port),
-      }))
+      .flatMap((address) => {
+        const url = authenticatedLanUrl(ctx, address, active.handle.port)
+        return url === undefined
+          ? []
+          : [{ family: address.family, address: address.text, url }]
+      })
+  }
+
+  /** One snapshot of what the settings card shows and the JSON route returns. */
+  const lanInfo = () => {
+    const active = listener
+    return {
+      enabled: current().enabled === true,
+      bound: active !== null,
+      port: active === null ? null : active.handle.port,
+      urls: lanUrlEntries(),
+    }
   }
 
   const printBanner = (config, handle, targetPort) => {
@@ -864,6 +971,8 @@ function applyPlugin(ctx, config) {
       waiting = null
     }
     retryDelay = RETRY_MIN_MS
+    clearUrlRetry()
+    urlRetries = 0
     listener = { handle, config, targetPort, urlsPrinted: false }
     printBanner(config, handle, targetPort)
   }
@@ -874,35 +983,49 @@ function applyPlugin(ctx, config) {
   ctx.inject(['webServer'], () => {
     void reconfigure()
   })
-  // The Connection service owns the process token; print deferred LAN URLs
-  // as soon as it appears (its row usually settles after ours).
+  // The Token provider usually settles after our row: retry the deferred
+  // banner once authentication is composed, without polling forever.
   ctx.inject(['connection'], () => {
     printLanUrls()
   })
 
-  // Publish the same authenticated URLs to the browser half through the
-  // authenticated index document, so the settings page can offer a copy
-  // button without an unauthenticated status route that would leak the token.
-  ctx.inject(['webServer', 'connection'], (webCtx) => {
+  // Publish the same authenticated URLs to the browser half. The index
+  // injection serves the Web page without an extra round trip; the
+  // authenticated JSON route covers the Desktop shell, whose document comes
+  // from a bundled static index and therefore never runs Host injections.
+  ctx.inject(['webServer'], (webCtx) => {
     webCtx.on('webserver/index-inject', (table) => {
-      const active = listener
-      table.push({
-        kind: 'global',
-        name: LAN_URL_GLOBAL,
-        value: {
-          enabled: current().enabled === true,
-          bound: active !== null,
-          port: active === null ? null : active.handle.port,
-          urls: lanUrlEntries(),
-        },
-      })
+      table.push({ kind: 'global', name: LAN_URL_GLOBAL, value: lanInfo() })
     })
+    const webServer = webCtx.get('webServer')
+    if (typeof webServer?.register !== 'function') return
+    webCtx.effect(() => webServer.register({
+      kind: 'exact',
+      path: LAN_INFO_PATH,
+      // Authentication is mandatory: the payload carries the process token.
+      auth: 'required',
+      handler(request, response) {
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          response.writeHead(405, { allow: 'GET, HEAD', 'cache-control': 'no-store' })
+          response.end()
+          return
+        }
+        const body = JSON.stringify(lanInfo())
+        response.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-length': String(Buffer.byteLength(body)),
+        })
+        response.end(request.method === 'HEAD' ? undefined : body)
+      },
+    }), 'lan-proxy: info route')
   })
 
   ctx.effect(
     () => () => {
       generation++
       clearRetry()
+      clearUrlRetry()
       const active = listener
       listener = null
       if (active !== null) closing = active.handle.close()

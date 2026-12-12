@@ -1,17 +1,22 @@
 // dsh-lan-proxy — browser half: this plugin's configuration page in the Web GUI.
 //
-// Where it shows up (dsh >= 0.1.7):
-//   * Settings → Plugins → “LAN Proxy” tab, and
-//   * the Plugins manager page, as the item of the same plugin.
+// Where it shows up (dsh >= 0.2.2):
+//   * Settings → “LAN Proxy”, and
+//   * the Plugins page: the bundle row's Configure control.
 // Both come from one registration pair, registered unconditionally: a form the
 // Host does not serve renders its own explanation rather than the page quietly
 // disappearing.
 //
 // Contract facts this file is built on (verified against 0.1.7-rc.2 and
-// re-checked against 0.2.0-rc.2):
+// re-checked against 0.3.0-rc.1):
 //   - The Host derives one settings section per active entry from its exported
 //     `Config`, keyed by the entry id. There is no `installSection` and no
 //     `settings.plugin.item` slot any more.
+//   - dsh 0.2.2 removed the `settings.plugins.tab` slot. A plugin page is now a
+//     `settings.section` entry (listed in Settings) plus a `plugins.row.config`
+//     entry keyed `<package name>#<row id>` (the Configure control on the
+//     bundle's page). The config owner passes `view: 'summary' | 'page'`; the
+//     settings owner passes only `close`, which this page does not need.
 //   - `ctx.configForms.get(entryId)` returns the shared form for that section:
 //     `getSnapshot()`, `subscribe()`, `set()`, `unset()` and
 //     `mutate(ops, expectedRevision)` whose fence is the revision the editor
@@ -52,6 +57,16 @@ window.__ModuleLoader__.load({ id: "dsh-lan-proxy", factory: (require) => {
   const ITEM_ID = "lan-proxy";
   /** Index global the Host publishes with the authenticated LAN URLs. */
   const LAN_URL_GLOBAL = "__DSH_LAN_PROXY_URLS__";
+  /**
+   * Authenticated JSON route carrying the same snapshot. The Desktop shell
+   * serves its application document from a bundled static index and never runs
+   * Host index injections, so the global above is absent there.
+   */
+  const LAN_INFO_PATH = "/dsh-lan-proxy/urls";
+  /** Refresh cadence while the proxy has no URL yet, and the retry budget. */
+  const LAN_INFO_RETRY_MS = 2000;
+  const LAN_INFO_TRIES = 15;
+  const EMPTY_LAN_INFO = Object.freeze({ available: false, enabled: false, bound: false, urls: [] });
 
   //#region allow-entry validation (mirrors the host plugin's parser)
 
@@ -508,12 +523,13 @@ window.__ModuleLoader__.load({ id: "dsh-lan-proxy", factory: (require) => {
     return String(template).replace(/\{(\w+)\}/g, (whole, key) => (key in args ? String(args[key]) : whole));
   }
 
-  /** Read the Host-published LAN URL global, tolerating a missing/malformed row. */
-  function readLanInfo() {
-    const value = typeof window === "object" ? window[LAN_URL_GLOBAL] : undefined;
-    if (!value || typeof value !== "object") {
-      return { available: false, enabled: false, bound: false, urls: [] };
-    }
+  /** The latest route snapshot, used when the page has no index injection. */
+  let hostLanInfo;
+  const lanInfoListeners = new Set();
+
+  /** Normalize one Host payload, tolerating a missing or malformed value. */
+  function lanInfoFrom(value) {
+    if (!value || typeof value !== "object") return undefined;
     const urls = Array.isArray(value.urls)
       ? value.urls.filter(
           (entry) => entry && typeof entry.url === "string" && typeof entry.address === "string",
@@ -525,6 +541,75 @@ window.__ModuleLoader__.load({ id: "dsh-lan-proxy", factory: (require) => {
       bound: value.bound === true,
       urls,
     };
+  }
+
+  /**
+   * Read the freshest snapshot: a non-empty index injection wins (Web), then
+   * the authenticated route (Desktop or a page that outlived the proxy bind).
+   */
+  function readLanInfo() {
+    const injected = lanInfoFrom(typeof window === "object" ? window[LAN_URL_GLOBAL] : undefined);
+    if (injected !== undefined && injected.urls.length > 0) return injected;
+    return hostLanInfo ?? injected ?? EMPTY_LAN_INFO;
+  }
+
+  /** Publish one snapshot and wake the mounted card. */
+  function publishLanInfo(info) {
+    hostLanInfo = info;
+    try {
+      if (typeof window === "object") window[LAN_URL_GLOBAL] = info;
+    } catch {
+      /* a frozen global is not a reason to lose the snapshot */
+    }
+    for (const listener of lanInfoListeners) listener();
+  }
+
+  /** Drop every cached snapshot; test seam and the only writer of the global. */
+  function resetLanInfo() {
+    hostLanInfo = undefined;
+    try {
+      if (typeof window === "object") delete window[LAN_URL_GLOBAL];
+    } catch {
+      /* nothing to reset */
+    }
+    for (const listener of lanInfoListeners) listener();
+  }
+
+  /** Subscribe the card to later snapshots; returns its disposer. */
+  function subscribeLanInfo(listener) {
+    lanInfoListeners.add(listener);
+    return () => {
+      lanInfoListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Ask the authenticated Host route for the current snapshot. Retried while
+   * the proxy has no URL yet, which is the page-loaded-before-bind case.
+   */
+  function refreshLanInfo(attempt = 0) {
+    if (typeof fetch !== "function") return;
+    fetch(LAN_INFO_PATH, {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { accept: "application/json" },
+    })
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((value) => {
+        const info = lanInfoFrom(value);
+        if (info === undefined) {
+          // The Host may still be starting; a couple of quiet retries cover it.
+          if (attempt < 2) setTimeout(() => refreshLanInfo(attempt + 1), LAN_INFO_RETRY_MS);
+          return;
+        }
+        publishLanInfo(info);
+        if (info.urls.length === 0 && attempt < LAN_INFO_TRIES) {
+          setTimeout(() => refreshLanInfo(attempt + 1), LAN_INFO_RETRY_MS);
+        }
+      })
+      .catch(() => {
+        if (attempt < 2) setTimeout(() => refreshLanInfo(attempt + 1), LAN_INFO_RETRY_MS);
+      });
   }
 
   //#region QR encoder (byte mode, version 1-10, ECC level M)
@@ -1289,12 +1374,19 @@ window.__ModuleLoader__.load({ id: "dsh-lan-proxy", factory: (require) => {
 
   /**
    * Authenticated LAN URLs published by the Host, with one copy button per
-   * address. The values come from the authenticated index document; a page
-   * loaded before the proxy bound shows the unavailable message until reload.
+   * address. The values come from the authenticated index document in the Web
+   * shell, or from the authenticated JSON route in the Desktop shell, where the
+   * Host's index injections never reach the static application document.
    */
   function LanUrlCard(props) {
     const t = props.t;
-    const info = props.info;
+    const [live, setLive] = React.useState(readLanInfo);
+    React.useEffect(() => {
+      setLive(readLanInfo());
+      return subscribeLanInfo(() => setLive(readLanInfo()));
+    }, []);
+    // A shell without either source still honors the snapshot the caller read.
+    const info = live.available || live.urls.length > 0 ? live : props.info;
     const [result, setResult] = React.useState({ key: null, ok: true });
     const timer = React.useRef(null);
     React.useEffect(
@@ -1511,27 +1603,32 @@ window.__ModuleLoader__.load({ id: "dsh-lan-proxy", factory: (require) => {
     const t = ctx.locale.bind(NS);
     ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-lan-proxy: dictionaries");
     const form = ctx.configForms.get(ENTRY_ID);
-    // One form, two homes: the Plugins settings tab and the Plugins manager
-    // item. Both appear and disappear together with the served section.
+    // One form, two homes: the Settings section page and the Configure control
+    // on the plugin bundle's page.
     const page = (props) => React.createElement(Card, { form, t, view: props.view });
     const register = (slot) => () =>
       ctx.slots.register({ name: slot, id: ITEM_ID, order: 20, label: () => t("title"), locale: NS }, page);
     // Registered unconditionally on purpose. The page ships with the bundle, and
     // a form whose section the Host is not serving renders its own explanation
     // (see `notServed`); gating the registration on `whileServed` instead made a
-    // missing tab indistinguishable from a missing plugin, with no way to tell
+    // missing page indistinguishable from a missing plugin, with no way to tell
     // the user which half was at fault.
     ctx.effect(
       () => {
-        const offTab = ctx.slots.inject("settings.plugins.tab", register("settings.plugins.tab"));
-        const offItem = ctx.slots.inject("plugins.item", register("plugins.item"));
+        const offSection = ctx.slots.inject("settings.section", register("settings.section"));
+        const offRow = ctx.slots.inject("plugins.row.config", () =>
+          ctx.slots.register({ name: "plugins.row.config", key: `${ENTRY_ID}#${ENTRY_ID}` }, page),
+        );
         return () => {
-          offTab();
-          offItem();
+          offSection();
+          offRow();
         };
       },
       "dsh-lan-proxy: configuration pages",
     );
+    // Start pulling the authenticated snapshot even while the card is not
+    // mounted, so opening Settings later already has the URLs.
+    refreshLanInfo();
   }
 
   exports.apply = apply;
@@ -1553,7 +1650,12 @@ window.__ModuleLoader__.load({ id: "dsh-lan-proxy", factory: (require) => {
     parseAllowText,
     qrDataUrl,
     qrMatrix,
+    lanInfoFrom,
+    publishLanInfo,
     readLanInfo,
+    refreshLanInfo,
+    resetLanInfo,
+    subscribeLanInfo,
     validateDraft,
   };
   return module.exports;

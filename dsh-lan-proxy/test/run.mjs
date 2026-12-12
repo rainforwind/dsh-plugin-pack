@@ -527,15 +527,40 @@ await test('advertisedAddresses matches the bind scope', () => {
 })
 
 await test('authenticatedLanUrl brackets IPv6 and carries the token', () => {
-  const connection = { authenticatedUrl: (base) => `${base}?token=t` }
+  // The Token provider answers `webserver/entry-url` by appending `?token=`
+  // while preserving the supplied authority.
+  const ctx = {
+    get: (service) => (service === 'webServer' ? { port: 3082 } : undefined),
+    emit: (_webServer, event, baseUrl, entries) => {
+      assert.equal(event, 'webserver/entry-url')
+      entries.push({ label: 'dsh web', url: `${baseUrl}?token=t`, open: true })
+    },
+  }
   assert.equal(
-    authenticatedLanUrl(connection, { family: 4, text: '100.64.0.1' }, 3082),
+    authenticatedLanUrl(ctx, { family: 4, text: '100.64.0.1' }, 3082),
     'http://100.64.0.1:3082/?token=t',
   )
   assert.equal(
-    authenticatedLanUrl(connection, { family: 6, text: 'fd00::1' }, 3082),
+    authenticatedLanUrl(ctx, { family: 6, text: 'fd00::1' }, 3082),
     'http://[fd00::1]:3082/?token=t',
   )
+})
+
+await test('authenticatedLanUrl stays undefined while no provider publishes a token', () => {
+  const empty = { get: (service) => (service === 'webServer' ? {} : undefined), emit: () => {} }
+  assert.equal(authenticatedLanUrl(empty, { family: 4, text: '100.64.0.1' }, 3082), undefined)
+  // No WebServer yet, a throwing listener, and an entry for another authority
+  // are all "not published", never a crash.
+  assert.equal(authenticatedLanUrl({ get: () => undefined, emit: () => {} }, { family: 4, text: '100.64.0.1' }, 3082), undefined)
+  const throwing = { get: () => ({}), emit: () => { throw new Error('provider exploded') } }
+  assert.equal(authenticatedLanUrl(throwing, { family: 4, text: '100.64.0.1' }, 3082), undefined)
+  const foreign = {
+    get: () => ({}),
+    emit: (_webServer, _event, _baseUrl, entries) => {
+      entries.push({ label: 'elsewhere', url: 'http://127.0.0.1:3082/?token=t', open: true })
+    },
+  }
+  assert.equal(authenticatedLanUrl(foreign, { family: 4, text: '100.64.0.1' }, 3082), undefined)
 })
 
 // ── the listener waits instead of giving up ─────────────────────────────────
@@ -554,9 +579,17 @@ await test('a busy port is waited out, not abandoned', async () => {
   const ctx = {
     get: (service) => (service === 'webServer' ? { port: 1 } : undefined),
     inject: (list, callback) => {
-      callback({ on: () => () => {} })
+      callback({
+        on: () => () => {},
+        get: (service) => ctx.get(service),
+        effect: (fn) => {
+          const off = fn()
+          return () => (typeof off === 'function' ? off() : undefined)
+        },
+      })
       return () => {}
     },
+    emit: () => {},
     effect: (fn) => {
       disposers.push(fn())
       return () => {}
@@ -598,6 +631,60 @@ await test('a busy port is waited out, not abandoned', async () => {
     probe.once('error', () => resolve())
     probe.listen(port, '127.0.0.1', () => probe.close(resolve))
   })
+})
+
+await test('the settings route is authenticated and reports the current snapshot', () => {
+  let route
+  const ctx = {
+    get: (service) => (service === 'webServer'
+      ? {
+          port: 0,
+          register(candidate) {
+            route = candidate
+            return () => {}
+          },
+        }
+      : undefined),
+    inject: (list, callback) => {
+      callback({
+        on: () => () => {},
+        get: (service) => ctx.get(service),
+        effect: (fn) => {
+          const off = fn()
+          return () => (typeof off === 'function' ? off() : undefined)
+        },
+      })
+      return () => {}
+    },
+    effect: (fn) => {
+      fn()
+      return () => {}
+    },
+  }
+  apply(ctx, Config({ enabled: false, host: '127.0.0.1', allow: [] }))
+  assert.equal(route.path, '/dsh-lan-proxy/urls')
+  assert.equal(route.kind, 'exact')
+  // The payload carries the process token, so the route must never be public.
+  assert.equal(route.auth, 'required')
+  const response = {
+    status: null,
+    headers: null,
+    body: '',
+    writeHead(status, headers) {
+      this.status = status
+      this.headers = headers
+    },
+    end(body) {
+      this.body = body ?? ''
+    },
+  }
+  route.handler({ method: 'GET' }, response)
+  const payload = JSON.parse(response.body)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers['cache-control'], 'no-store')
+  assert.equal(payload.enabled, false)
+  assert.equal(payload.bound, false)
+  assert.deepEqual(payload.urls, [])
 })
 
 // ── teardown ───────────────────────────────────────────────────────────────

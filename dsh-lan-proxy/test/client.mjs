@@ -32,12 +32,16 @@ globalThis.window = {
   },
 }
 
+// The client module refreshes its route at apply; tests without a Host answer
+// with an unsuccessful response instead of a real relative fetch.
+globalThis.fetch = async () => ({ ok: false })
+
 // A minimal hook host: enough of React's contract to render a function
 // component, hold its useState slots across re-renders, and re-render when an
 // event handler calls a setter. Anything more (a real reconciler) would not
 // tell us more than the assertions on the returned element tree do.
 let hookCursor = 0
-const hookSlots = []
+let hookSlots = []
 const effects = []
 const fakeReact = {
   createElement: (type, props, ...children) => ({
@@ -69,6 +73,9 @@ const fakeReact = {
 
 /** Render a component, then re-render it after each hook-state change. */
 function renderHook(Component, props) {
+  // Each instance owns its hook slots; re-renders of the same instance keep
+  // them, separate instances must not share them.
+  hookSlots = []
   const render = () => {
     hookCursor = 0
     effects.length = 0
@@ -226,14 +233,19 @@ await test('apply edits the entry form and registers both pages', () => {
 
   assert.deepEqual(
     captured.injected.map((entry) => entry.name),
-    ['settings.plugins.tab', 'plugins.item'],
+    ['settings.section', 'plugins.row.config'],
   )
-  for (const entry of captured.registered) {
-    assert.equal(entry.id, 'lan-proxy')
-    assert.equal(entry.locale, 'settings.lanProxy')
-    assert.equal(entry.label(), 'settings.lanProxy:title')
-    assert.equal(entry.element.type, exported.Card)
-  }
+  const [section, row] = captured.registered
+  assert.equal(section.name, 'settings.section')
+  assert.equal(section.id, 'lan-proxy')
+  assert.equal(section.locale, 'settings.lanProxy')
+  assert.equal(section.label(), 'settings.lanProxy:title')
+  assert.equal(section.element.type, exported.Card)
+  // The bundle page's Configure control is keyed by
+  // `<bundle package name>#<row id>`; this bundle ships exactly one row.
+  assert.equal(row.name, 'plugins.row.config')
+  assert.equal(row.key, 'dsh-lan-proxy#dsh-lan-proxy')
+  assert.equal(row.element.type, exported.Card)
 })
 
 // ── allow-entry validation ─────────────────────────────────────────────────
@@ -758,6 +770,35 @@ await test('LanUrlCard explains an empty list instead of rendering nothing', () 
   assert.equal(message.props.children, 'lanUrlUnavailable', 'binding not ready yet')
   const disabled = renderHook(LanUrlCard, { t, info: { available: true, enabled: false, bound: false, urls: [] } })
   assert.equal(disabled.tree.props.children[2].props.children, 'lanUrlDisabled', 'proxy switched off')
+})
+
+await test('LanUrlCard adopts the authenticated route snapshot', async () => {
+  const t = (key) => key
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return {
+      ok: true,
+      json: async () => ({
+        enabled: true,
+        bound: true,
+        port: 3082,
+        urls: [{ family: 4, address: '10.0.0.1', url: 'http://10.0.0.1:3082/?token=t' }],
+      }),
+    }
+  }
+  exported.__test.resetLanInfo()
+  exported.__test.refreshLanInfo()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const info = exported.__test.readLanInfo()
+  assert.equal(calls[0].url, '/dsh-lan-proxy/urls', 'the Desktop shell has no index global')
+  assert.equal(calls[0].init.credentials, 'same-origin')
+  assert.equal(info.available, true)
+  assert.equal(info.urls.length, 1)
+  const card = renderHook(LanUrlCard, { t, info: { available: false, enabled: false, bound: false, urls: [] } })
+  assert.equal(card.tree.props.children[2].props.children.length, 1, 'the fetched URL reaches the card')
+  exported.__test.resetLanInfo()
+  globalThis.fetch = async () => ({ ok: false })
 })
 
 console.log(`\n${String(passed)} passed, ${String(failures.length)} failed`)
