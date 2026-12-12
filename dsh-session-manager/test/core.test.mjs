@@ -3,7 +3,7 @@
 import { mkdtemp, mkdir, writeFile, access, rm as rmfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { deleteArchivedSession, describeSession, sessionDir } from '../lib/index.js'
+import { apply, deleteArchivedSession, describeSession, sessionDir } from '../lib/index.js'
 
 let failures = 0
 const check = (name, cond, extra = '') => {
@@ -238,6 +238,49 @@ await freshFiles(dir)
   check('force+running → live refusal', r.ok === false && r.code === 'live', JSON.stringify(r))
   check('force+running: files intact', await exists(dir))
   check('force+running: still archived', ctx.archivedIds.includes(sid))
+}
+
+// 14. the agent tool definition stays inside the JSON Schema subset dsh
+// validates (`assertToolDefinition` rejects `required: true` on a property and
+// would silently drop the tool from the model's list).
+{
+  let tool
+  const webServer = { register: () => () => {} }
+  const ctx = {
+    logger: { info() {}, warn() {} },
+    get(name) {
+      if (name === 'webServer') return webServer
+      if (name === 'tools') return { register(definition) { tool = definition; return () => {} } }
+      if (name === 'sessionPersistence') return { root, stat: async () => undefined }
+      if (name === 'workspaceRegistry') return { archivedSessionIds: [] }
+      return undefined
+    },
+    inject(list, callback) {
+      callback({
+        get: (name) => ctx.get(name),
+        effect: (fn) => {
+          const off = fn()
+          return () => (typeof off === 'function' ? off() : undefined)
+        },
+      })
+      return () => {}
+    },
+    effect(fn) {
+      const off = fn()
+      return () => (typeof off === 'function' ? off() : undefined)
+    },
+  }
+  apply(ctx)
+  const properties = tool?.parameters?.properties ?? {}
+  check('session_delete registers a tool definition', tool?.name === 'session_delete')
+  check('tool parameters are an object JSON Schema', tool?.parameters?.type === 'object' && Object.hasOwn(properties, 'sessionId'))
+  check('tool parameters use an object-level required array', Array.isArray(tool?.parameters?.required) && tool.parameters.required.includes('sessionId'))
+  check('no property declares the non-standard required boolean',
+    !properties.sessionId || !Object.hasOwn(properties.sessionId, 'required'))
+  const output = tool?.output?.schema ?? {}
+  check('tool output uses an object-level required array', Array.isArray(output.required) && output.required.includes('sessionId'))
+  check('tool output properties carry no required boolean',
+    Object.values(output.properties ?? {}).every((property) => !Object.hasOwn(property, 'required')))
 }
 
 await rmfs(root, { recursive: true, force: true })

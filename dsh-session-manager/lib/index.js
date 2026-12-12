@@ -497,21 +497,29 @@ export function apply(ctx) {
         + 'Only an archived session that is not running can be deleted; the Host refuses any other session. '
         + 'The deletion is irreversible — it removes the session log from disk. '
         + 'Use session_search/session listing first to find archived session ids.',
+      // A raw `ctx.tools.register` definition carries a JSON Schema here; only
+      // `defineTool` accepts the shorthand property map. dsh validates the
+      // subset, so `required` must be the object-level name array.
       parameters: {
-        sessionId: {
-          type: 'string',
-          required: true,
-          description: 'The id of the archived session to delete permanently.',
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          sessionId: {
+            type: 'string',
+            description: 'The id of the archived session to delete permanently.',
+          },
         },
+        required: ['sessionId'],
       },
       output: {
         schema: {
           type: 'object',
           additionalProperties: false,
           properties: {
-            ok: { type: 'boolean', required: true, description: 'Always true; failures throw instead.' },
-            sessionId: { type: 'string', required: true, description: 'The deleted session id.' },
+            ok: { type: 'boolean', description: 'Always true; failures throw instead.' },
+            sessionId: { type: 'string', description: 'The deleted session id.' },
           },
+          required: ['ok', 'sessionId'],
         },
         render: (_args, value) => [{ type: 'text', text: `Deleted archived session ${value.sessionId}.` }],
       },

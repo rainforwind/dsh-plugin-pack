@@ -65,6 +65,10 @@ removed，把归档条目和行一起清掉。删除入口的门禁只看 `archi
 
 - 需要 `dsh-session-persistence-jsonl` 后端（读取其 `root`）；其他后端会明确拒绝。
 - 删除不可撤销；建议配合 DSH 备份/快照使用。
+- dsh 0.3.0 对 `ctx.tools.register` 的定义按 JSON Schema 子集校验：`parameters` 必须是
+  `{ type: 'object', properties, required }`，`output.schema` 的对象级 `required` 是属性名
+  数组。旧写法（在属性里写 `required: true`）会让注册抛 `JsonSchemaError`，工具从模型
+  的工具列表里消失且不报错到界面；1.3.0 已修正。
 
 ## 客户端 locale（易踩的坑）
 
