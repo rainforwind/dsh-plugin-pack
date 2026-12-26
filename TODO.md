@@ -59,3 +59,11 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - 跨项目聚合 inbox / 搜索
 - 每项目独立 session 绑定或权限隔离
 - 项目自动发现（先手写 projects config）
+
+## 追加：任务树双 view（2026-12-26）
+
+- [x] 决定：一个插件、两个内部 view；共享 project/auth 壳，不共享 notes 模型
+- [x] Host：`/projects/<pid>/plan/tree`、`/plan/node/<nodeId>`（只读、source path 防越界）
+- [x] Client：Documents / Task tree 切换、搜索、kind filter、展开折叠、节点详情、证据链接、子节点
+- [x] 跨 view：node 的 review html link → Open in Document review → ui-data-foundation
+- [x] 20 项 node 测试；live 1454 + 390×844；dsh-plugin-pack 无树空态

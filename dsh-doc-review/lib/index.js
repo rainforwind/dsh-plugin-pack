@@ -18,6 +18,7 @@ import {
   createFollowupMessage,
   prepareDocument,
 } from './model.js'
+import { readPlanNode, readPlanTree } from './plan.js'
 
 export const name = 'dsh-doc-review'
 
@@ -291,6 +292,48 @@ async function summarizeProject(project) {
   }
 }
 
+function sendPlanError(response, error) {
+  if (error && (error.code || error.httpStatus)) {
+    sendJson(response, error.httpStatus || 502, {
+      ok: false,
+      error: error.code || 'plan-error',
+      detail: String(error.message || error),
+    })
+    return
+  }
+  sendJson(response, 502, { ok: false, error: 'plan-error', detail: String((error && error.message) || error) })
+}
+
+async function routePlan(response, project, parts, method) {
+  if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+
+  if (parts.length === 1 && parts[0] === 'tree') {
+    try {
+      const tree = await readPlanTree(project.repoRoot)
+      if (!tree) {
+        sendJson(response, 200, { ok: true, available: false })
+        return
+      }
+      sendJson(response, 200, { ok: true, available: true, ...tree })
+    } catch (error) {
+      sendPlanError(response, error)
+    }
+    return
+  }
+
+  if (parts.length === 2 && parts[0] === 'node') {
+    try {
+      const data = await readPlanNode(project.repoRoot, parts[1])
+      sendJson(response, 200, { ok: true, available: true, ...data })
+    } catch (error) {
+      sendPlanError(response, error)
+    }
+    return
+  }
+
+  sendJson(response, 404, { ok: false, error: 'not-found' })
+}
+
 async function route(ctx, options, request, response) {
   const url = new URL(request.url || '/', 'http://127.0.0.1')
   let rest = url.pathname
@@ -332,6 +375,10 @@ async function route(ctx, options, request, response) {
     if (tail.length === 1 && tail[0] === 'inbox') {
       if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
       await proxyGet(response, project.reviewServerUrl, '/api/reviews/inbox' + url.search)
+      return
+    }
+    if (tail[0] === 'plan') {
+      await routePlan(response, project, tail.slice(1), method)
       return
     }
     if (tail[0] !== 'docs') { sendJson(response, 404, { ok: false, error: 'not-found' }); return }

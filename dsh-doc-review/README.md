@@ -17,6 +17,9 @@ selection / compose / notes state so notes cannot cross projects. Notes can be
 filtered, jumped to, resolved/reopened, and deleted. Saving a note wakes the DSH
 session that is currently retained by the main view.
 
+The same Workbench also has a **Task tree** inner view (shares the project
+selector and the same Host/auth prefix; see below).
+
 This is the primary review entry, including through `dsh-lan-proxy` on a
 phone. The standalone `tools/doc_review/server.py` page stays available for
 development and as a fallback.
@@ -45,6 +48,29 @@ The standalone server is the only writer of `docs/reviews/*.json`, so its
 in-process `_LOCK` still serializes every update. The Host plugin proxies to
 it with HTTP rather than editing the files.
 
+## Task tree view
+
+`Documents` and `Task tree` are two internal views of this one bundle. The task
+tree view is read-only and shares only the project selector / auth shell with
+doc review — task nodes are not review documents and do not share notes JSON.
+
+- `GET /projects/<pid>/plan/tree` reads `<repoRoot>/docs/plan-tree/tree.json`
+  and returns `{nodes, roots, order, logCount}`; a project without a tree gets
+  `200 {ok:true, available:false}` (shown as an empty state).
+- `GET /projects/<pid>/plan/node/<nodeId>` looks the node up in `tree.json` and
+  reads its `source` (`plan/nodes/<id>.md`) only after checking that the
+  resolved path stays inside `repoRoot`. An escaping source is rejected with
+  `400 invalid-plan-node-path`.
+- Client: search over id/title/status/summary, kind filters, collapsible tree
+  (roots expanded initially), node detail with Markdown, status/kind chips,
+  source path, evidence links and child-node links.
+- A task-tree link to `docs/architecture/review/<slug>-review.html` becomes an
+  `Open in Document review` action that switches to the Documents view and
+  opens that slug if it belongs to the current project.
+- Source of truth stays `plan/nodes/*.md` + generated
+  `docs/plan-tree/tree.json`; the plugin never runs `gen.py` and never writes
+  task files. Task-node feedback/notes are not part of this first view.
+
 ## Authenticated routes
 
 All routes live under the authenticated prefix `/zyagent-doc-review/api` and
@@ -65,6 +91,8 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 | POST | `/projects/<pid>/docs/<slug>/notes/<id>/status` | `{status:'open'|'resolved'}` |
 | DELETE | `/projects/<pid>/docs/<slug>/notes/<id>` | delete a note |
 | GET | `/projects/<pid>/inbox?status=open` | that project's notes for agents/UI |
+| GET | `/projects/<pid>/plan/tree` | task-tree JSON + `logCount`, or `{available:false}` when missing |
+| GET | `/projects/<pid>/plan/node/<nodeId>` | node metadata + its `plan/nodes/<id>.md` markdown (path checked) |
 
 The old `/docs...` and `/inbox` routes remain as aliases for the first project
 (the legacy single-project config called it `zyagent`). An unknown project id
@@ -174,6 +202,9 @@ project whose server is down only shows its own error card in the Review Center.
   `/projects` summaries (including one dead server not failing the others),
   project-scoped doc routes / unknown-project 404, and the project-labelled
   followup text with `--root`.
+- Task-tree coverage: project plan tree/node reads from a temp project root,
+  missing tree → `available:false`, unknown node 404, and source-path traversal
+  rejection. Total: 20 tests.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -190,6 +221,12 @@ project whose server is down only shows its own error card in the Review Center.
   `dsh-plugin-pack` (the TODO document), use the Review Center cards, verify
   each project restores its own last document, then save a note on the
   dsh-plugin-pack TODO and delete it again. Both 1454px and 390×844 views pass.
+- Live task tree: on zyagent, Task tree shows 40 nodes / 702 log entries; P0
+  detail (Markdown + links + children), P1 expand and select, search P3.4.7
+  (ancestors forced open), Done kind filter, and the P3.4.7 link
+  `Open in Document review` → ui-data-foundation all work. dsh-plugin-pack
+  shows the task-tree empty state. At 390×844 the task-tree JS view reports
+  `innerWidth = clientWidth = scrollWidth = 390` and stacks tree/detail.
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.

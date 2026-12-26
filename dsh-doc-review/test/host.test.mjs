@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
 import { apply, normalizeProjects } from '../lib/index.js'
 import { consumeLegacyNotify } from '../lib/model.js'
@@ -331,6 +334,80 @@ test('a project-scoped note followup names the project and its repo root', async
   const text = followups[0].content[0].text
   assert.match(text, /项目: dsh-plugin-pack/)
   assert.match(text, /--root \/repo\/pack inbox --json/)
+})
+
+async function makePlanRoot(t, { escape = false } = {}) {
+  const root = await mkdtemp(path.join(tmpdir(), 'dsh-doc-review-plan-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(path.join(root, 'docs/plan-tree'), { recursive: true })
+  await mkdir(path.join(root, 'plan/nodes'), { recursive: true })
+  const nodes = {
+    P0: {
+      id: 'P0', title: 'Root task', parent: null, status: 'open', kind: 'open',
+      summary: 'root summary', links: [{ label: 'ctx', href: 'PROJECT_CONTEXT.md#L1' }],
+      children: ['P1'], source: escape ? '../outside.md' : 'plan/nodes/P0.md',
+    },
+    P1: {
+      id: 'P1', title: 'Child task', parent: 'P0', status: 'done', kind: 'done',
+      summary: 'child summary', links: [], children: [], source: 'plan/nodes/P1.md',
+    },
+  }
+  await writeFile(path.join(root, 'docs/plan-tree/tree.json'), JSON.stringify({
+    nodes,
+    roots: ['P0'],
+    order: ['P0', 'P1'],
+    log: [{ date: '2026-01-01', title: 'one', month: '2026-01' }],
+  }))
+  await writeFile(path.join(root, 'plan/nodes/P0.md'), '# P0｜Root task\n\nRoot body.\n')
+  await writeFile(path.join(root, 'plan/nodes/P1.md'), '# P1｜Child task\n\nChild body.\n')
+  return root
+}
+
+test('project plan routes read tree.json and node markdown from that project root', async (t) => {
+  const root = await makePlanRoot(t)
+  const { route } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+
+  let response = await call(route, { url: '/zyagent-doc-review/api/projects/zyagent/plan/tree' })
+  assert.equal(response.status, 200)
+  let payload = JSON.parse(response.body)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.available, true)
+  assert.equal(payload.roots[0], 'P0')
+  assert.equal(payload.nodes.P0.title, 'Root task')
+  assert.equal(payload.nodes.P1.kind, 'done')
+  assert.equal(payload.logCount, 1)
+
+  response = await call(route, { url: '/zyagent-doc-review/api/projects/zyagent/plan/node/P0' })
+  assert.equal(response.status, 200)
+  payload = JSON.parse(response.body)
+  assert.equal(payload.node.id, 'P0')
+  assert.match(payload.markdown, /Root body/)
+
+  response = await call(route, { url: '/zyagent-doc-review/api/projects/zyagent/plan/node/NOPE' })
+  assert.equal(response.status, 404)
+  assert.equal(JSON.parse(response.body).error, 'plan-node-not-found')
+})
+
+test('a project without a task tree answers available:false; bad source paths are rejected', async (t) => {
+  const noTree = await mkdtemp(path.join(tmpdir(), 'dsh-doc-review-no-plan-'))
+  t.after(() => rm(noTree, { recursive: true, force: true }))
+  const { route } = makeHarness({
+    projects: [{ id: 'empty', label: 'empty', reviewServerUrl: 'http://a.test', repoRoot: noTree }],
+  })
+
+  let response = await call(route, { url: '/zyagent-doc-review/api/projects/empty/plan/tree' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(JSON.parse(response.body), { ok: true, available: false })
+
+  const escapeRoot = await makePlanRoot(t, { escape: true })
+  const escapeHarness = makeHarness({
+    projects: [{ id: 'escape', label: 'escape', reviewServerUrl: 'http://a.test', repoRoot: escapeRoot }],
+  })
+  response = await call(escapeHarness.route, { url: '/zyagent-doc-review/api/projects/escape/plan/node/P0' })
+  assert.equal(response.status, 400)
+  assert.equal(JSON.parse(response.body).error, 'invalid-plan-node-path')
 })
 
 test('the legacy notify route stays silent for a claimed UI note and follows up unclaimed notes', async () => {

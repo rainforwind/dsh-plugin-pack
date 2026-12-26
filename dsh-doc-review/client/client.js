@@ -28,8 +28,19 @@ window.__ModuleLoader__.load({
     const LS_PROJECT = 'zyagent.docReview.project'
     const LS_SLUGS = 'zyagent.docReview.slugsByProject'
     const LS_NOTIFY_TARGETS = 'zyagent.docReview.notifyByProject'
+    const LS_VIEW = 'zyagent.docReview.view'
     const NOTIFY_NONE = '__none__'
     const NOTIFY_PAGE_SIZE = 6
+    const PLAN_KIND_ORDER = ['done', 'active', 'confirmed', 'partial', 'open', 'paused', 'other']
+    const PLAN_KIND_KEYS = {
+      done: 'planKindDone',
+      active: 'planKindActive',
+      confirmed: 'planKindConfirmed',
+      partial: 'planKindPartial',
+      open: 'planKindOpen',
+      paused: 'planKindPaused',
+      other: 'planKindOther',
+    }
     const DOC_SCOPE = 'zyr-doc-scope'
     const POLL_MS = 4000
 
@@ -37,8 +48,35 @@ window.__ModuleLoader__.load({
 
     const en = {
       nav: 'Document review',
-      title: 'Document review',
+      title: 'Review Workbench',
       subtitle: 'Select text to add an anchored note. Saving one wakes the session chosen under Notify.',
+      viewSwitch: 'Review view',
+      viewDocs: 'Documents',
+      viewPlan: 'Task tree',
+      planSubtitle: 'Browse plan nodes, search or filter them, and read the node source in place.',
+      planLoading: 'Loading task tree…',
+      planEmpty: 'No task tree is available for this project (docs/plan-tree/tree.json missing).',
+      planFailed: 'Could not load the task tree: {error}',
+      planNodeLoading: 'Loading node…',
+      planNodeFailed: 'Could not load this node: {error}',
+      planMeta: '{nodes} nodes · {logs} log entries',
+      planSearch: 'Search id / title / status / summary…',
+      planFilter: 'Filter by task kind',
+      planFilterAll: 'All',
+      planKindDone: 'Done',
+      planKindActive: 'Active',
+      planKindConfirmed: 'Confirmed',
+      planKindPartial: 'Partial',
+      planKindOpen: 'Open',
+      planKindPaused: 'Paused',
+      planKindOther: 'Other',
+      planNoMatches: 'No nodes match the current search/filter.',
+      planSelectNode: 'Select a node to see its details.',
+      planLinks: 'Evidence links',
+      planChildren: 'Child nodes',
+      planToggleChildren: 'Expand or collapse child nodes',
+      planOpenInDocs: 'Open in Document review',
+      planSource: 'Source: {path}',
       projectSelect: 'Project',
       docSelect: 'Document',
       notifyLabel: 'Notify',
@@ -115,8 +153,35 @@ window.__ModuleLoader__.load({
 
     const zh = {
       nav: '文档 Review',
-      title: '文档 Review',
+      title: 'Review 工作台',
       subtitle: '在正文中选中文字添加锚定批注；保存批注会唤醒「通知」中选择的会话。',
+      viewSwitch: 'Review 视图',
+      viewDocs: '文档',
+      viewPlan: '任务树',
+      planSubtitle: '浏览计划任务节点，支持搜索、按状态筛选、展开树并阅读节点正文。',
+      planLoading: '加载任务树…',
+      planEmpty: '这个项目还没有任务树（缺少 docs/plan-tree/tree.json）。',
+      planFailed: '加载任务树失败：{error}',
+      planNodeLoading: '加载节点…',
+      planNodeFailed: '加载节点失败：{error}',
+      planMeta: '{nodes} 个节点 · 日志 {logs} 条',
+      planSearch: '搜索 编号 / 标题 / 状态 / 摘要…',
+      planFilter: '按任务状态筛选',
+      planFilterAll: '全部',
+      planKindDone: '完成',
+      planKindActive: '进行中',
+      planKindConfirmed: '已确认',
+      planKindPartial: '局部',
+      planKindOpen: '待验证',
+      planKindPaused: '暂缓',
+      planKindOther: '其它',
+      planNoMatches: '没有匹配的节点。',
+      planSelectNode: '选择一个节点查看详情。',
+      planLinks: '证据链接',
+      planChildren: '子节点',
+      planToggleChildren: '展开或折叠子节点',
+      planOpenInDocs: '在文档 Review 打开',
+      planSource: '源文件：{path}',
       projectSelect: '项目',
       docSelect: '文档',
       notifyLabel: '通知',
@@ -236,6 +301,117 @@ window.__ModuleLoader__.load({
       const date = new Date(value)
       if (Number.isNaN(date.getTime())) return ''
       try { return date.toLocaleString() } catch { return String(value) }
+    }
+
+    function escapePlanHtml(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+    }
+
+    function planInlineHtml(text) {
+      const raw = String(text == null ? '' : text)
+      const re = /\[([^\]]+)\]\(<([^>]+)>?\)|\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/g
+      let out = ''
+      let last = 0
+      let match
+      while ((match = re.exec(raw)) !== null) {
+        out += escapePlanHtml(raw.slice(last, match.index))
+        if (match[1] !== undefined) {
+          out += '<a href="' + escapePlanHtml(match[2]) + '" target="_blank" rel="noreferrer noopener">'
+            + escapePlanHtml(match[1]) + '</a>'
+        } else if (match[3] !== undefined) {
+          out += '<a href="' + escapePlanHtml(match[4]) + '" target="_blank" rel="noreferrer noopener">'
+            + escapePlanHtml(match[3]) + '</a>'
+        } else if (match[5] !== undefined) {
+          out += '<code>' + escapePlanHtml(match[5]) + '</code>'
+        } else {
+          out += '<strong>' + escapePlanHtml(match[6]) + '</strong>'
+        }
+        last = re.lastIndex
+      }
+      return out + escapePlanHtml(raw.slice(last))
+    }
+
+    function planMarkdownHtml(markdown) {
+      const source = String(markdown == null ? '' : markdown)
+        .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+        .replace(/^\s*# .*?\r?\n/, '')
+      const lines = source.split(/\r?\n/)
+      const out = []
+      const startsBlock = (line) => /^\s*(#{1,4}\s|[-*]\s+|\d+\.\s+|```|\|)/.test(line)
+      let i = 0
+      while (i < lines.length) {
+        const line = lines[i]
+        if (/^\s*```/.test(line)) {
+          const buf = []
+          i += 1
+          while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++])
+          i += 1
+          out.push('<pre class="zyr-plan-code"><code>' + escapePlanHtml(buf.join('\n')) + '</code></pre>')
+          continue
+        }
+        const heading = /^(#{1,4})\s+(.*)$/.exec(line)
+        if (heading) {
+          const level = Math.min(4, heading[1].length)
+          out.push('<h' + level + '>' + planInlineHtml(heading[2]) + '</h' + level + '>')
+          i += 1
+          continue
+        }
+        if (/^\s*[-*]\s+/.test(line)) {
+          const items = []
+          while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+            items.push('<li>' + planInlineHtml(lines[i].replace(/^\s*[-*]\s+/, '')) + '</li>')
+            i += 1
+          }
+          out.push('<ul>' + items.join('') + '</ul>')
+          continue
+        }
+        if (/^\s*\d+\.\s+/.test(line)) {
+          const items = []
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+            items.push('<li>' + planInlineHtml(lines[i].replace(/^\s*\d+\.\s+/, '')) + '</li>')
+            i += 1
+          }
+          out.push('<ol>' + items.join('') + '</ol>')
+          continue
+        }
+        if (line.trim().startsWith('|') && i + 1 < lines.length
+          && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1])) {
+          const cells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')
+          const header = cells(line)
+          i += 2
+          const rows = []
+          while (i < lines.length && lines[i].trim().startsWith('|')) {
+            rows.push(cells(lines[i]))
+            i += 1
+          }
+          out.push('<div class="zyr-plan-tablewrap"><table><thead><tr>'
+            + header.map((cell) => '<th>' + planInlineHtml(cell.trim()) + '</th>').join('')
+            + '</tr></thead><tbody>'
+            + rows.map((row) => '<tr>' + row.map((cell) => '<td>' + planInlineHtml(cell.trim()) + '</td>').join('') + '</tr>').join('')
+            + '</tbody></table></div>')
+          continue
+        }
+        if (line.trim() === '') { i += 1; continue }
+        const buf = [line.trim()]
+        i += 1
+        while (i < lines.length && lines[i].trim() !== '' && !startsBlock(lines[i])) {
+          buf.push(lines[i].trim())
+          i += 1
+        }
+        out.push('<p>' + planInlineHtml(buf.join(' ')) + '</p>')
+      }
+      return out.join('\n')
+    }
+
+    function reviewSlugFromPlanHref(href) {
+      const clean = String(href || '').split('#')[0].split('?')[0].replace(/^\.?\//, '')
+      const match = /(?:^|\/)docs\/architecture\/review\/(.+)\.html$/i.exec(clean)
+      if (!match) return ''
+      return match[1].endsWith('-review') ? match[1].slice(0, -7) : match[1]
     }
 
     function rememberedSlug(projectId) {
@@ -443,6 +619,58 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-toast[data-kind="error"]{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
 .zyr-notes-toggle{display:none;position:absolute;right:16px;bottom:16px;z-index:19;box-shadow:var(--dsw-shadow-lv2,0 4px 18px rgba(0,0,0,.2))}
 .zyr-footer-note{flex:none;padding:0 24px 12px;color:var(--dsw-alias-label-secondary);font-size:11px}
+.zyr-viewtabs{display:flex;gap:4px;margin-top:10px}
+.zyr-viewtab{height:28px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
+@media (hover:hover){.zyr-viewtab:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.zyr-viewtab[data-on="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-weight:600}
+.zyr-viewtab:focus-visible,.zyr-plan-filter:focus-visible,.zyr-plan-search:focus-visible,.zyr-plan-caret:focus-visible,.zyr-plan-tree-item:focus-visible,.zyr-linkbtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.zyr-plan{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0}
+.zyr-plan-toolbar{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 24px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.zyr-plan-search{height:32px;flex:1 1 220px;min-width:140px;max-width:380px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
+.zyr-plan-search::placeholder{color:var(--dsw-alias-label-secondary)}
+.zyr-plan-filters{display:flex;flex-wrap:wrap;gap:4px}
+.zyr-plan-filter{height:26px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
+@media (hover:hover){.zyr-plan-filter:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.zyr-plan-filter[data-on="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-weight:600}
+.zyr-plan-meta{margin-left:auto;color:var(--dsw-alias-label-secondary);font-size:11px;white-space:nowrap}
+.zyr-plan-body{display:flex;flex:1 1 auto;min-width:0;min-height:0}
+.zyr-plan-tree{flex:0 0 330px;width:330px;min-width:0;overflow:auto;padding:8px 6px 24px;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
+.zyr-plan-tree-row{display:flex;align-items:flex-start;gap:2px;min-width:0}
+.zyr-plan-caret{display:inline-flex;flex:none;width:18px;height:26px;align-items:center;justify-content:center;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
+.zyr-plan-tree-item{display:flex;flex:1 1 auto;align-items:baseline;gap:6px;min-width:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer}
+@media (hover:hover){.zyr-plan-tree-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.zyr-plan-tree-item[data-active="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-brand-primary);font-weight:600}
+.zyr-plan-tree-id{flex:none;color:var(--dsw-alias-brand-primary);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}
+.zyr-plan-tree-title{min-width:0;overflow-wrap:anywhere}
+.zyr-plan-detail{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:18px 24px 60px}
+.zyr-plan-detail-head{min-width:0}
+.zyr-plan-node-id{color:var(--dsw-alias-brand-primary);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.zyr-plan-node-title{margin:4px 0 8px;font-size:22px;line-height:1.3;font-weight:500;overflow-wrap:anywhere}
+.zyr-plan-chips{display:flex;flex-wrap:wrap;gap:6px}
+.zyr-plan-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.5}
+.zyr-plan-source{margin-top:6px;color:var(--dsw-alias-label-secondary);font-size:11px;overflow-wrap:anywhere}
+.zyr-plan-md{margin-top:14px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.zyr-plan-md h1{font-size:22px;line-height:1.3;margin:18px 0 8px}
+.zyr-plan-md h2{font-size:18px;line-height:1.35;margin:22px 0 8px}
+.zyr-plan-md h3{font-size:15px;margin:18px 0 6px}
+.zyr-plan-md h4{font-size:13px;margin:14px 0 6px}
+.zyr-plan-md p{margin:8px 0}
+.zyr-plan-md ul,.zyr-plan-md ol{margin:6px 0;padding-left:1.4em}
+.zyr-plan-md li{margin:3px 0}
+.zyr-plan-md a{color:var(--dsw-alias-brand-primary);text-decoration:underline}
+.zyr-plan-md code{padding:1px 5px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);font:0.9em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.zyr-plan-code{margin:10px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);overflow:auto}
+.zyr-plan-code code{padding:0;background:none;white-space:pre}
+.zyr-plan-tablewrap{overflow:auto;margin:10px 0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}
+.zyr-plan-md table{border-collapse:collapse;width:100%;font-size:12px}
+.zyr-plan-md th,.zyr-plan-md td{padding:6px 8px;border-top:1px solid var(--dsw-alias-border-l1);text-align:left;vertical-align:top}
+.zyr-plan-md th:first-child,.zyr-plan-md td:first-child{border-left:0}
+.zyr-plan-md thead th{border-top:0;background:var(--dsw-alias-bg-layer-1);font-weight:600}
+.zyr-plan-section{margin-top:18px}
+.zyr-plan-section h3{margin:0 0 6px;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:600}
+.zyr-plan-links,.zyr-plan-childlist{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:0;padding:0;list-style:none}
+.zyr-linkbtn{display:inline;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;text-align:left;text-decoration:underline;cursor:pointer;overflow-wrap:anywhere}
+@media (hover:hover){.zyr-linkbtn:hover{text-decoration-thickness:2px}}
 @container (max-width: 1080px){
   .zyr-header{padding-left:16px;padding-right:16px}
   .zyr-doc-scroll{scrollbar-gutter:auto}
@@ -456,6 +684,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-select{max-width:min(300px,70vw)}
   .zyr-banner{margin-left:16px;margin-right:16px}
   .zyr-center{padding-left:16px;padding-right:16px}
+  .zyr-plan-toolbar{padding:10px 16px}
+  .zyr-plan-meta{margin-left:0}
+  .zyr-plan-body{flex-direction:column}
+  .zyr-plan-tree{flex:none;width:auto;max-height:38vh;border-right:0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+  .zyr-plan-detail{padding:16px 16px 48px}
   .zyr-footer-note{padding-left:16px;padding-right:16px}
 }
 @media (pointer:coarse){
@@ -594,6 +827,20 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [notifyOutcomes, setNotifyOutcomes] = useState({})
       const [showNotes, setShowNotes] = useState(false)
       const [notice, setNotice] = useState(null)
+      const [view, setView] = useState(() => {
+        try { return localStorage.getItem(LS_VIEW) === 'plan' ? 'plan' : 'docs' } catch { return 'docs' }
+      })
+      const [planTree, setPlanTree] = useState(null)
+      const [planPhase, setPlanPhase] = useState('idle')
+      const [planError, setPlanError] = useState('')
+      const [planEpoch, setPlanEpoch] = useState(0)
+      const [planNodeId, setPlanNodeId] = useState('')
+      const [planNode, setPlanNode] = useState(null)
+      const [planNodePhase, setPlanNodePhase] = useState('idle')
+      const [planNodeError, setPlanNodeError] = useState('')
+      const [planQuery, setPlanQuery] = useState('')
+      const [planFilter, setPlanFilter] = useState('all')
+      const [planExpanded, setPlanExpanded] = useState({})
 
       const activeProject = projects.find((project) => project.id === projectId) || null
       const docs = activeProject && Array.isArray(activeProject.docs) ? activeProject.docs : []
@@ -713,6 +960,77 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setShowNotes(false)
       }, [projectId, slug])
 
+      useEffect(() => {
+        try { localStorage.setItem(LS_VIEW, view) } catch { /* private mode */ }
+      }, [view])
+
+      // Task-tree caches belong to the current project.
+      useEffect(() => {
+        setPlanTree(null)
+        setPlanPhase('idle')
+        setPlanError('')
+        setPlanNodeId('')
+        setPlanNode(null)
+        setPlanNodePhase('idle')
+        setPlanNodeError('')
+        setPlanQuery('')
+        setPlanFilter('all')
+        setPlanExpanded({})
+      }, [projectId])
+
+      useEffect(() => {
+        if (view !== 'plan' || !projectId) return undefined
+        let cancelled = false
+        setPlanPhase('loading')
+        setPlanError('')
+        requestJson('/projects/' + encodeURIComponent(projectId) + '/plan/tree').then((data) => {
+          if (cancelled) return
+          if (!data || data.available === false) {
+            setPlanTree(null)
+            setPlanPhase('empty')
+            setPlanNodeId('')
+            return
+          }
+          setPlanTree(data)
+          setPlanPhase('ready')
+          setPlanNodeId((previous) => (
+            previous && data.nodes && data.nodes[previous]
+              ? previous
+              : ((data.roots && data.roots[0]) || '')
+          ))
+          setPlanExpanded((previous) => {
+            if (previous && Object.keys(previous).length > 0) return previous
+            const next = {}
+            for (const root of (data.roots || [])) next[root] = true
+            return next
+          })
+        }).catch((error) => {
+          if (cancelled) return
+          setPlanTree(null)
+          setPlanPhase('error')
+          setPlanError(errorMessage(error))
+        })
+        return () => { cancelled = true }
+      }, [view, projectId, planEpoch])
+
+      useEffect(() => {
+        if (view !== 'plan' || !projectId || !planNodeId) return undefined
+        let cancelled = false
+        setPlanNodePhase('loading')
+        setPlanNodeError('')
+        requestJson('/projects/' + encodeURIComponent(projectId) + '/plan/node/' + encodeURIComponent(planNodeId)).then((data) => {
+          if (cancelled) return
+          setPlanNode(data)
+          setPlanNodePhase('ready')
+        }).catch((error) => {
+          if (cancelled) return
+          setPlanNode(null)
+          setPlanNodePhase('error')
+          setPlanNodeError(errorMessage(error))
+        })
+        return () => { cancelled = true }
+      }, [view, projectId, planNodeId, planEpoch])
+
       // Notes poll (UI list only; notifications are event-driven in the Host).
       useEffect(() => {
         if (!projectId || !slug) return
@@ -810,6 +1128,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setComposeError('')
         setDraft('')
         setShowNotes(false)
+        setPlanTree(null)
+        setPlanPhase('idle')
+        setPlanNodeId('')
+        setPlanNode(null)
+        setPlanNodeError('')
       }
 
       function chooseNotifyTarget(value) {
@@ -886,10 +1209,33 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setShowNotes(false)
       }
 
+      function switchView(next) {
+        if (next === view) return
+        clearTimeout(captureTimer.current)
+        setView(next)
+        setSelection(null)
+        setCompose(null)
+        setComposeError('')
+        setDraft('')
+        setShowNotes(false)
+        setNotifyOpen(false)
+      }
+
+      function choosePlanNode(id) {
+        setPlanNodeId(id)
+        setPlanNode(null)
+        setPlanNodeError('')
+      }
+
+      function togglePlanNode(id) {
+        setPlanExpanded((previous) => ({ ...previous, [id]: !previous[id] }))
+      }
+
       function refreshAll() {
         setProjectsEpoch((value) => value + 1)
         setDocsEpoch((value) => value + 1)
         setReviewEpoch((value) => value + 1)
+        setPlanEpoch((value) => value + 1)
       }
 
       function captureSelection() {
@@ -1318,6 +1664,187 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
               }, t('notesToggle', { count: notes.length })),
             ))
 
+      const planNodes = planTree && planTree.nodes && typeof planTree.nodes === 'object' ? planTree.nodes : {}
+      const planRoots = planTree && Array.isArray(planTree.roots) ? planTree.roots : []
+      const planQueryLower = planQuery.trim().toLowerCase()
+      const planFiltering = planFilter !== 'all' || planQueryLower !== ''
+      const planDirectIds = new Set()
+      if (planTree) {
+        for (const id of Object.keys(planNodes)) {
+          const node = planNodes[id]
+          if (!node) continue
+          if (planFilter !== 'all' && node.kind !== planFilter) continue
+          if (planQueryLower) {
+            const haystack = [node.id, node.title, node.status, node.summary].join(' ').toLowerCase()
+            if (!haystack.includes(planQueryLower)) continue
+          }
+          planDirectIds.add(id)
+        }
+      }
+      const planForcedIds = new Set()
+      if (planFiltering) {
+        for (const id of planDirectIds) {
+          let parent = planNodes[id] && planNodes[id].parent
+          while (parent && planNodes[parent] && !planForcedIds.has(parent)) {
+            planForcedIds.add(parent)
+            parent = planNodes[parent].parent
+          }
+        }
+      }
+      const planShownIds = planFiltering ? new Set([...planDirectIds, ...planForcedIds]) : null
+      const planItems = []
+      const addPlanBranch = (id, depth) => {
+        const node = planNodes[id]
+        if (!node) return
+        if (planShownIds && !planShownIds.has(id)) return
+        const children = Array.isArray(node.children) ? node.children : []
+        const open = !!(planExpanded[id] || (planFiltering && planForcedIds.has(id)))
+        planItems.push({ id, node, depth, hasChildren: children.length > 0, open })
+        if (open) for (const child of children) addPlanBranch(child, depth + 1)
+      }
+      for (const root of planRoots) addPlanBranch(root, 0)
+
+      const planKindOptions = ['all', ...PLAN_KIND_ORDER.filter((kind) => (
+        Object.values(planNodes).some((node) => node.kind === kind)
+      ))]
+      const planNodeRecord = planNode && planNode.node ? planNode.node : null
+      const planLinks = planNodeRecord && Array.isArray(planNodeRecord.links) ? planNodeRecord.links : []
+      const planChildrenIds = planNodeRecord && Array.isArray(planNodeRecord.children) ? planNodeRecord.children : []
+
+      const planDetail = !planNodeId
+        ? h('div', { className: 'zyr-state zyr-plan-detail' }, t('planSelectNode'))
+        : planNodePhase === 'error'
+          ? retryBox(t, t('planNodeFailed', { error: planNodeError }), () => setPlanEpoch((value) => value + 1))
+          : planNodePhase !== 'ready' || !planNodeRecord
+            ? h('div', { className: 'zyr-state zyr-plan-detail' }, t('planNodeLoading'))
+            : h('section', { className: 'zyr-plan-detail' },
+              h('div', { className: 'zyr-plan-detail-head' },
+                h('div', { className: 'zyr-plan-node-id' }, planNodeRecord.id),
+                h('h2', { className: 'zyr-plan-node-title' }, planNodeRecord.title),
+                h('div', { className: 'zyr-plan-chips' },
+                  h('span', { className: 'zyr-plan-chip' },
+                    t(PLAN_KIND_KEYS[planNodeRecord.kind] || 'planKindOther')),
+                  planNodeRecord.status ? h('span', { className: 'zyr-plan-chip' }, planNodeRecord.status) : null,
+                  planNodeRecord.updated ? h('span', { className: 'zyr-plan-chip' }, planNodeRecord.updated) : null,
+                ),
+                planNodeRecord.source
+                  ? h('div', { className: 'zyr-plan-source' },
+                    t('planSource', { path: planNodeRecord.source }))
+                  : null,
+              ),
+              h('div', {
+                className: 'zyr-plan-md',
+                dangerouslySetInnerHTML: { __html: planMarkdownHtml(planNode.markdown) },
+              }),
+              planLinks.length > 0
+                ? h('div', { className: 'zyr-plan-section' },
+                  h('h3', null, t('planLinks')),
+                  h('ul', { className: 'zyr-plan-links' }, planLinks.map((link, index) => {
+                    const linkSlug = reviewSlugFromPlanHref(link.href)
+                    const canOpen = !!(linkSlug && docs.some((row) => row.slug === linkSlug))
+                    return h('li', { key: String(link.href || '') + ':' + index },
+                      canOpen
+                        ? h('button', {
+                          type: 'button',
+                          className: 'zyr-linkbtn',
+                          onClick: () => { chooseSlug(linkSlug); switchView('docs') },
+                        }, t('planOpenInDocs') + ' · ' + (link.label || linkSlug))
+                        : h('a', {
+                          href: link.href,
+                          target: '_blank',
+                          rel: 'noreferrer noopener',
+                        }, link.label || link.href))
+                  })),
+                )
+                : null,
+              planChildrenIds.length > 0
+                ? h('div', { className: 'zyr-plan-section' },
+                  h('h3', null, t('planChildren')),
+                  h('div', { className: 'zyr-plan-childlist' }, planChildrenIds.map((childId) => h('button', {
+                    key: childId,
+                    type: 'button',
+                    className: 'zyr-linkbtn',
+                    onClick: () => choosePlanNode(childId),
+                  }, childId + '｜' + (planNodes[childId] ? planNodes[childId].title : childId)))),
+                )
+                : null,
+            )
+
+      const planTreeRows = planItems.map((item) => h('div', {
+        key: item.id,
+        className: 'zyr-plan-tree-row',
+        style: { paddingLeft: (6 + item.depth * 14) + 'px' },
+      },
+        item.hasChildren
+          ? h('button', {
+            type: 'button',
+            className: 'zyr-plan-caret',
+            'aria-label': t('planToggleChildren') + ': ' + item.id,
+            'aria-expanded': item.open ? 'true' : 'false',
+            onClick: () => togglePlanNode(item.id),
+          }, item.open ? '▾' : '▸')
+          : h('span', { className: 'zyr-plan-caret', 'aria-hidden': true }),
+        h('button', {
+          type: 'button',
+          className: 'zyr-plan-tree-item',
+          'data-active': planNodeId === item.id ? 'true' : 'false',
+          'data-kind': item.node.kind || '',
+          onClick: () => choosePlanNode(item.id),
+        },
+          h('span', { className: 'zyr-plan-tree-id' }, item.node.id),
+          h('span', { className: 'zyr-plan-tree-title' }, item.node.title || item.node.id),
+        ),
+      ))
+
+      const planView = view !== 'plan' ? null
+        : (planPhase === 'loading' || planPhase === 'idle')
+          ? h('div', { className: 'zyr-state' }, t('planLoading'))
+          : planPhase === 'error'
+            ? retryBox(t, t('planFailed', { error: planError }), refreshAll)
+            : planPhase === 'empty'
+              ? h('div', { className: 'zyr-state' }, t('planEmpty'))
+              : h('div', { className: 'zyr-plan' },
+                h('div', { className: 'zyr-plan-toolbar' },
+                  h('input', {
+                    type: 'search',
+                    className: 'zyr-plan-search',
+                    value: planQuery,
+                    placeholder: t('planSearch'),
+                    'aria-label': t('planSearch'),
+                    onChange: (event) => setPlanQuery(event.target.value),
+                  }),
+                  h('div', {
+                    className: 'zyr-plan-filters',
+                    role: 'group',
+                    'aria-label': t('planFilter'),
+                  }, planKindOptions.map((kind) => h('button', {
+                    key: kind,
+                    type: 'button',
+                    className: 'zyr-plan-filter',
+                    'data-on': planFilter === kind ? 'true' : 'false',
+                    'aria-pressed': planFilter === kind ? 'true' : 'false',
+                    onClick: () => setPlanFilter(kind),
+                  }, kind === 'all'
+                    ? t('planFilterAll')
+                    : t(PLAN_KIND_KEYS[kind] || 'planKindOther')))),
+                  h('span', { className: 'zyr-plan-meta' }, t('planMeta', {
+                    nodes: Object.keys(planNodes).length,
+                    logs: (planTree && planTree.logCount) || 0,
+                  })),
+                ),
+                h('div', { className: 'zyr-plan-body' },
+                  h('div', { className: 'zyr-plan-tree' },
+                    planItems.length === 0
+                      ? h('div', { className: 'zyr-empty' }, t('planNoMatches'))
+                      : null,
+                    planTreeRows,
+                  ),
+                  planDetail,
+                ),
+              )
+
+      const shownState = centerView || (view === 'plan' ? planView : docState)
+
       const notifyButtonLabel = notifyTarget === NOTIFY_NONE
         ? t('notifyNone')
         : notifyTarget
@@ -1336,9 +1863,25 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           h('div', { className: 'zyr-headline' },
             h('div', { className: 'zyr-heading' },
               h('div', { className: 'zyr-kicker' },
-                activeProject ? (activeProject.label || activeProject.id) + ' · doc review' : 'doc review · all projects'),
+                activeProject ? (activeProject.label || activeProject.id) + ' · review' : 'review · all projects'),
               h('h1', { className: 'zyr-title' }, t('title')),
-              h('p', { className: 'zyr-subtitle' }, t('subtitle')),
+              h('p', { className: 'zyr-subtitle' }, view === 'plan' ? t('planSubtitle') : t('subtitle')),
+              h('div', { className: 'zyr-viewtabs', role: 'group', 'aria-label': t('viewSwitch') },
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-viewtab',
+                  'data-on': view === 'docs' ? 'true' : 'false',
+                  'aria-pressed': view === 'docs' ? 'true' : 'false',
+                  onClick: () => switchView('docs'),
+                }, t('viewDocs')),
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-viewtab',
+                  'data-on': view === 'plan' ? 'true' : 'false',
+                  'aria-pressed': view === 'plan' ? 'true' : 'false',
+                  onClick: () => switchView('plan'),
+                }, t('viewPlan')),
+              ),
             ),
             h('div', { className: 'zyr-controls' },
               h('button', {
@@ -1360,6 +1903,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   : projects.map((project) => h('option', { key: project.id, value: project.id },
                     (project.label || project.id) + ' · ' + (project.docs || []).length + ' docs'))),
               ),
+              view === 'docs' ? h(React.Fragment, null,
               h('label', { className: 'zyr-field' },
                 h('span', { className: 'zyr-field-label' }, t('docSelect')),
                 h('select', {
@@ -1450,6 +1994,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                     }),
                 ) : null,
               ),
+              ) : null,
               h('button', {
                 type: 'button',
                 className: 'zyr-btn zyr-btn-outline',
@@ -1459,7 +2004,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             ),
           ),
         ),
-        docState,
+        shownState,
         notice
           ? h('div', { className: 'zyr-toast', 'data-kind': notice.kind || 'neutral', role: 'status' }, notice.text)
           : null,
