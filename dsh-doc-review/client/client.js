@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
       notifyRunning: 'running',
       notifyCurrent: 'current main view',
       notifyUnavailable: 'unavailable session',
+      notifyNoGroup: 'No project',
       savedNoNotify: 'Note saved — notifications off for this project',
       allProjects: 'All projects',
       projects: 'Projects',
@@ -123,6 +124,7 @@ window.__ModuleLoader__.load({
       notifyRunning: '运行中',
       notifyCurrent: '当前主视图',
       notifyUnavailable: '会话已不可用',
+      notifyNoGroup: '未分组',
       savedNoNotify: '已保存批注，此项目已关闭通知（仅保存）',
       allProjects: '所有项目',
       projects: '项目',
@@ -534,9 +536,9 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             updatedAt: row.updatedAt || 0,
             running: !!row.running,
             current: row.id === currentSessionId,
+            cwd: typeof row.cwd === 'string' ? row.cwd : '',
           }))
-          .sort((left, right) => Number(right.current) - Number(left.current)
-            || (right.updatedAt || 0) - (left.updatedAt || 0))
+          .sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))
       })
 
       const [projects, setProjects] = useState([])
@@ -580,6 +582,29 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const effectiveNotifyTitle = notifyTarget === NOTIFY_NONE
         ? ''
         : (notifyTarget ? (selectedNotifyRow ? selectedNotifyRow.title : notifyTarget) : currentSessionTitle)
+      const notifyGroupMap = new Map()
+      for (const row of sessionRows) {
+        const key = String(row.cwd || '').replace(/[\\/]+$/, '')
+        let group = notifyGroupMap.get(key)
+        if (!group) {
+          const parts = key.split(/[\\/]/).filter(Boolean)
+          group = {
+            key: key || '__no-project__',
+            label: parts.length > 0 ? parts[parts.length - 1] : t('notifyNoGroup'),
+            rows: [],
+            current: false,
+          }
+          notifyGroupMap.set(key, group)
+        }
+        group.rows.push(row)
+      }
+      const notifyGroups = Array.from(notifyGroupMap.values())
+        .map((group) => {
+          const rows = group.rows.slice().sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))
+          return { ...group, rows, current: rows.some((row) => row.current) }
+        })
+        .sort((left, right) => Number(right.current) - Number(left.current)
+          || (right.rows[0]?.updatedAt || 0) - (left.rows[0]?.updatedAt || 0))
 
       const scopeRef = useRef(null)
       const captureTimer = useRef(0)
@@ -1295,10 +1320,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   notifyTargetMissing
                     ? h('option', { value: notifyTarget }, t('notifyUnavailable') + ' · ' + notifyTarget)
                     : null,
-                  sessionRows.map((row) => h('option', { key: row.id, value: row.id },
-                    row.title
-                      + (row.running ? ' · ' + t('notifyRunning') : '')
-                      + (row.current ? ' · ' + t('notifyCurrent') : ''))),
+                  notifyGroups.map((group) => h('optgroup', { key: group.key, label: group.label },
+                    group.rows.map((row) => h('option', { key: row.id, value: row.id },
+                      row.title
+                        + (row.running ? ' · ' + t('notifyRunning') : '')
+                        + (row.current ? ' · ' + t('notifyCurrent') : ''))))),
                 ),
               ),
               h('button', {

@@ -100,6 +100,12 @@ The header **Notify** select says where a saved note will wake:
 - `Do not notify (save only)` sends no session id; the note still saves and
   the toast says notifications are off for this project.
 
+Session choices are grouped by their workspace project (the basename of the
+session `cwd`) as `<optgroup>` blocks. The current session's group is first;
+other groups follow by their newest session; sessions inside each group are
+sorted by `updatedAt` descending. Sessions without a `cwd` fall into
+`No project` / `未分组`.
+
 The choice is remembered per project in
 `localStorage['zyagent.docReview.notifyByProject']` (absent = Auto). Choosing
 Auto again removes the override. On save, the Host receives the explicit

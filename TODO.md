@@ -44,7 +44,7 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 顶部`所有项目 / 项目 select / 文档 select`；点击「所有项目」回中心
 - [x] slug 状态按 project 分开存 localStorage；每个项目记自己的上次文档
 - [x] 切换后旧 review/doc/selection/compose 不串；doc selector 只含当前项目
-- [x] 通知目标可从顶栏选择：Auto（当前主视图会话）/ 不通知（仅保存）/ 其它会话；按 project 记 localStorage；项目上下文在标题/breadcrumb 可见
+- [x] 通知目标可从顶栏选择：Auto（当前主视图会话）/ 不通知（仅保存）/ 其它会话；其它会话按项目（cwd）分组、组内按更新时间倒序；按 project 记 localStorage；项目上下文在标题/breadcrumb 可见
 - [x] 390px 精确视口不回归
 
 ### 测试 / 交底
