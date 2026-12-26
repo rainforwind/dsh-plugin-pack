@@ -12,6 +12,9 @@
  * stays in projects/dsh-doc-review-notify for the standalone page.
  */
 
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
 import {
   buildFollowupText,
   claimLegacyNotify,
@@ -20,6 +23,7 @@ import {
 } from './model.js'
 import { readPlanNode, readPlanTree } from './plan.js'
 import { createDocReviewTools, DOC_REVIEW_SKILL } from './note-tools.js'
+import { articleText } from './document-text.js'
 
 export const name = 'dsh-doc-review'
 
@@ -29,6 +33,8 @@ const DEFAULT_REPO_ROOT = '/Users/zhou/workspace/zyagent'
 const DEFAULT_PROJECT_ID = 'zyagent'
 const PROJECT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
 const BODY_LIMIT = 128 * 1024
+const REVIEW_DOC_MAX_BYTES = 2 * 1024 * 1024
+const REVIEW_DOC_BODY_LIMIT = REVIEW_DOC_MAX_BYTES * 2 + 64 * 1024
 const UPSTREAM_TIMEOUT_MS = 12000
 
 function normalizeServerUrl(value, fallback) {
@@ -72,6 +78,83 @@ function isSlug(value) {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(value)
 }
 
+function reviewDocsDir(project) {
+  return path.join(project.repoRoot, 'docs', 'architecture', 'review')
+}
+
+function reviewFileSlug(name) {
+  const stem = name.endsWith('.html') ? name.slice(0, -5) : name
+  return stem.endsWith('-review') ? stem.slice(0, -7) : stem
+}
+
+async function reviewDocSlugs(project) {
+  let names
+  try {
+    names = await readdir(reviewDocsDir(project))
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return []
+    throw error
+  }
+  return names
+    .filter((name) => name.endsWith('.html') && !name.includes('visual-check'))
+    .map((name) => reviewFileSlug(name))
+}
+
+function reviewScriptCounts(html) {
+  const scriptCount = (String(html).match(/<script\b/gi) || []).length
+  const inlineHandlerCount = (String(html).match(/\son[a-z]+\s*=/gi) || []).length
+  return { scriptCount, inlineHandlerCount }
+}
+
+async function preflightReviewDocument(project, body) {
+  const html = typeof body.html === 'string' ? body.html : ''
+  const slug = typeof body.slug === 'string' ? body.slug.trim() : ''
+  const errors = []
+  const warnings = []
+  const bytes = Buffer.byteLength(html, 'utf8')
+  if (!html.trim()) errors.push('html-required')
+  if (bytes > REVIEW_DOC_MAX_BYTES) errors.push('html-too-large')
+  if (!slug || !isSlug(slug)) errors.push('invalid-slug')
+
+  let prepared = null
+  let textChars = 0
+  if (html.trim() && bytes <= REVIEW_DOC_MAX_BYTES) {
+    prepared = prepareDocument(html)
+    if (!prepared.reviewable) {
+      errors.push('not-reviewable')
+    } else {
+      textChars = (articleText(prepared.html) || '').length
+      if (textChars === 0) errors.push('empty-article-text')
+    }
+    if (!prepared.title) warnings.push('title-fallback')
+  }
+
+  let slugAvailable = true
+  if (slug && isSlug(slug)) {
+    const existing = await reviewDocSlugs(project)
+    slugAvailable = !existing.includes(slug)
+    if (!slugAvailable) errors.push('slug-taken')
+  }
+  const counts = reviewScriptCounts(html)
+  if (counts.scriptCount > 0) warnings.push('scripts-ignored')
+  if (counts.inlineHandlerCount > 0) warnings.push('inline-handlers-ignored')
+
+  return {
+    valid: errors.length === 0,
+    slug,
+    title: prepared ? (prepared.title || slug) : slug,
+    reviewable: !!(prepared && prepared.reviewable),
+    textChars,
+    bytes,
+    maxBytes: REVIEW_DOC_MAX_BYTES,
+    scriptCount: counts.scriptCount,
+    inlineHandlerCount: counts.inlineHandlerCount,
+    slugAvailable,
+    errors,
+    warnings,
+  }
+}
+
 function sendJson(response, status, data) {
   if (response.headersSent) {
     try { response.end() } catch { /* ignore a half-closed response */ }
@@ -86,7 +169,7 @@ function sendJson(response, status, data) {
   response.end(body)
 }
 
-function readJsonBody(request) {
+function readJsonBody(request, limit = BODY_LIMIT) {
   return new Promise((resolve, reject) => {
     let size = 0
     let settled = false
@@ -100,7 +183,7 @@ function readJsonBody(request) {
     request.on('data', (chunk) => {
       if (settled) return
       size += chunk.length
-      if (size > BODY_LIMIT) {
+      if (size > limit) {
         fail(Object.assign(new Error('request body too large'), { httpStatus: 413 }))
         return
       }
@@ -393,6 +476,84 @@ async function route(ctx, options, request, response) {
   }
 
   const reviewServerUrl = project.reviewServerUrl
+
+  if (docSegments.length === 1 && docSegments[0] === '_preflight') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request, REVIEW_DOC_BODY_LIMIT) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(response, 400, { ok: false, error: 'invalid-json-body' })
+      return
+    }
+    try {
+      const result = await preflightReviewDocument(project, body)
+      sendJson(response, 200, { ok: true, ...result })
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: 'preflight-failed', detail: String((error && error.message) || error) })
+    }
+    return
+  }
+
+  if (docSegments.length === 1 && docSegments[0] === '_add') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request, REVIEW_DOC_BODY_LIMIT) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(response, 400, { ok: false, error: 'invalid-json-body' })
+      return
+    }
+    try {
+      const preflight = await preflightReviewDocument(project, body)
+      if (!preflight.valid) {
+        sendJson(response, preflight.errors.includes('slug-taken') ? 409 : 400, {
+          ok: false,
+          error: 'invalid-review-document',
+          detail: preflight.errors.join(', '),
+          ...preflight,
+        })
+        return
+      }
+      const directory = reviewDocsDir(project)
+      const fileName = preflight.slug + '-review.html'
+      const target = path.resolve(directory, fileName)
+      if (!target.startsWith(path.resolve(directory) + path.sep)) {
+        sendJson(response, 400, { ok: false, error: 'invalid-doc-slug' })
+        return
+      }
+      try {
+        await mkdir(directory, { recursive: true })
+        await writeFile(target, body.html, { encoding: 'utf8', flag: 'wx' })
+      } catch (error) {
+        if (error && error.code === 'EEXIST') {
+          sendJson(response, 409, { ok: false, error: 'slug-taken' })
+          return
+        }
+        throw error
+      }
+      sendJson(response, 201, {
+        ok: true,
+        document: {
+          slug: preflight.slug,
+          title: preflight.title,
+          notes: 0,
+          open: 0,
+          url: '/review/' + encodeURIComponent(preflight.slug),
+        },
+        path: 'docs/architecture/review/' + fileName,
+        textChars: preflight.textChars,
+        warnings: preflight.warnings,
+      })
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: 'write-document-failed', detail: String((error && error.message) || error) })
+    }
+    return
+  }
 
   if (docSegments.length === 0) {
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }

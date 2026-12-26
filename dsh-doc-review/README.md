@@ -87,6 +87,8 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 | GET | `/projects/<pid>/docs` | that project's review document list + counts + `standaloneUrl` |
 | GET | `/projects/<pid>/docs/<slug>` | one review's notes (`/api/reviews/<slug>` on that project's server) |
 | GET | `/projects/<pid>/docs/<slug>/document` | rendered fragment: scoped CSS + HTML + `reviewable` |
+| POST | `/projects/<pid>/docs/_preflight` | validate candidate `{slug, html}`: reviewable text, title, script/handler counts, slug availability; no write |
+| POST | `/projects/<pid>/docs/_add` | re-validate then write `<slug>-review.html` (≤2 MiB, `wx` no-overwrite, 409 on slug conflict) |
 | POST | `/projects/<pid>/docs/<slug>/notes` | note fields + optional `sessionId`; saves and wakes that session |
 | POST | `/projects/<pid>/docs/<slug>/notes/<id>/status` | `{status:'open'|'resolved'}` |
 | DELETE | `/projects/<pid>/docs/<slug>/notes/<id>` | delete a note |
@@ -162,8 +164,22 @@ The document list is **directory-discovered**, not a separate registry:
 - Discovery happens per request. Add the file, then click **Refresh** (or
   reload) to see it; no server restart or per-document flag is needed.
 
-There is currently **no in-UI upload or add-document dialog**; adding one
-requires writing a file into the repository directory above.
+The Documents view also has an **Add document** dialog (also available from
+mobile). It takes a project, an HTML file from the device (or pasted HTML), and
+a slug auto-derived from the file name. `Check` calls `_preflight` and shows
+the title, article text length, script/inline-handler counts, slug availability
+and warnings. `Add document` calls `_add`, writes
+`docs/architecture/review/<slug>-review.html`, refreshes `/projects` and
+auto-selects the new document. Adding still requires:
+
+- HTML with a non-empty `<article class="doc">` body (`reviewable`), ≤2 MiB;
+- a valid, unused slug; the preflight errors list invalid/duplicate slug;
+- script-dependent docs are allowed only with a warning — scripts are still
+  not executed in DSH, so their interactions remain standalone-only.
+
+`_preflight` and `_add` are Host routes on the authenticated prefix. They write
+no notes JSON and only create the one new HTML file; they never overwrite an
+existing file.
 
 ## Session context
 
@@ -267,7 +283,9 @@ project whose server is down only shows its own error card in the Review Center.
   mirrors article text/entities/whitespace and resolves repeated quotes;
   read_document pages the article text; create posts an anchored open note
   with `notify:false`; delete sends DELETE; the `doc-review` skill registers
-  with tool instructions. Total: 27 tests.
+  with tool instructions. Add-document coverage: preflight counts/warnings,
+  successful write to a temp repo root, slug conflict 409 and non-reviewable/
+  traversal rejection. Total: 29 tests.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -300,6 +318,13 @@ project whose server is down only shows its own error card in the Review Center.
   start 975, end 993; the UI Jump highlighted exactly the quoted sentence;
   `doc_review_delete` removed it and the UI poll dropped back to 2 notes
   (timestamp-only JSON change restored).
+- Live Add document (desktop 1454 and phone-width 390×844 through the Tailscale
+  proxy `100.64.0.1:3082`): the dialog is a full-width bottom sheet (390×658),
+  file input + File.text() auto-fills HTML and slug, preflight shows title/text
+  count/script warning, add refreshes to the new doc and auto-selects it; the
+  newly added document then supports selection → Add note → compose → save →
+  delete. At 390, `innerWidth = clientWidth = scrollWidth = 390`; no horizontal
+  overflow. Test files and notes were removed afterward.
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.

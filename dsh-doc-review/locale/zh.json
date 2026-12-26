@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "文档 Review",
-    "description": "在 DSH WebUI 里 review zyagent 的富文本 HTML 文档和任务树。选中正文文字创建锚定批注；保存批注会唤醒主视图当前显示的 DSH 会话。Agent 可用 doc_review_list/get/read_document/create/set_status/delete 工具与 doc-review skill，无需 shell。"
+    "description": "在 DSH WebUI 里 review zyagent 的富文本 HTML 文档和任务树。选中正文文字创建锚定批注；保存批注会唤醒主视图当前显示的 DSH 会话。Agent 可用 doc_review_list/get/read_document/create/set_status/delete 工具与 doc-review skill，无需 shell。提供「添加文档」对话框，写入前预检 HTML review 文档。"
   }
 }

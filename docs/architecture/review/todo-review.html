@@ -87,7 +87,14 @@ a{color:var(--accent);text-decoration:none}.top{display:flex;gap:12px;align-item
 <p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>doc_review_create</code>：quote → Host 算 start/end/prefix/suffix → open note；重复需 occurrence</p>
 <p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>doc_review_delete</code>：定位后 DELETE；正常处理用 set_status resolved</p>
 <p class="todo" data-done="true"><span aria-hidden="true">☑</span> 27 项 tests；live create → get → UI Jump → delete + 时间戳恢复</p>
-<p class="todo" data-done="false"><span aria-hidden="true">☐</span> 后续：list 按项目 scope 收紧；UI 上传/添加 review 文档</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 2026-12-26：UI 添加 review 文档（Add document + preflight）</p>
+<h2>追加：Add document 对话框（手机 / Tailscale，2026-12-26）</h2>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> Documents 顶栏 Add document；file input / 粘贴 HTML / slug 自动 / Check / Add</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> Host <code>_preflight</code> + <code>_add</code>：reviewable、2MiB、slug 冲突、wx 不覆盖、path guard、script warning</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 保存后 <code>/projects</code> 刷新并自动选中新文档</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 29 tests；1454 + 390×844 via Tailscale 通过：File.text → preflight → add → 选区 → 批注 → 删除</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 测试临时 HTML/notes JSON 清理，UI 回 4 docs / ui-data-foundation</p>
+<p class="todo" data-done="false"><span aria-hidden="true">☐</span> 后续：文档删除/重命名/overwrite、实体手机真机验证</p>
 </article>
 <div class="foot">由 <code>TODO.md</code> 经 <code>tools/build_todo_review.py</code> 生成。notes: <code>docs/reviews/todo.json</code>；在 DSH「文档 Review → dsh-plugin-pack → 这个文档」里选中文字加批注。</div>
 </main>

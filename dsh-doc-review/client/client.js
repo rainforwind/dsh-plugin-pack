@@ -98,6 +98,42 @@ window.__ModuleLoader__.load({
       projectsFailed: 'Could not load projects: {error}',
       projectDocsSummary: '{docs} docs · {open} open',
       projectError: 'Unavailable: {error}',
+      addDocument: 'Add document',
+      addDocumentTitle: 'Add review document',
+      addDocumentHint: 'Add an HTML review document to this project. It is written to docs/architecture/review/<slug>-review.html.',
+      addDocProject: 'Project',
+      addDocFile: 'HTML file',
+      addDocFileHint: 'Choose an .html file from this device, or paste HTML below.',
+      addDocLoaded: 'Loaded: {name}',
+      addDocSlug: 'Slug',
+      addDocSlugHint: 'Letters, digits, . _ -; a trailing -review is added to the file name.',
+      addDocHtml: 'HTML source',
+      addDocHtmlHint: 'Max 2 MiB. DSH strips scripts and inline handlers; keep the reviewable content in article.doc.',
+      addDocHtmlPlaceholder: 'Paste the complete review HTML here…',
+      addDocCheck: 'Check',
+      addDocChecking: 'Checking…',
+      addDocSave: 'Add document',
+      addDocSaving: 'Adding…',
+      addDocPreflightTitle: 'Preflight result',
+      addDocReady: 'Ready to add — “{title}”, {chars} characters of article text.',
+      addDocFixFirst: 'Fix these before adding:',
+      addDocWarnings: 'Warnings',
+      addDocCounts: 'Scripts: {scripts} · inline handlers: {handlers}',
+      addDocSuccess: 'Document added: {title} ({slug})',
+      addDocTooLarge: 'That file is larger than 2 MiB.',
+      addDocFileReadFailed: 'Could not read that file: {error}',
+      addDocPreflightFailed: 'Could not check the document: {error}',
+      addDocFailed: 'Could not add the document: {error}',
+      addDocProjectUnavailable: 'Pick a project first.',
+      addIssue_html_required: 'Choose an HTML file or paste HTML first.',
+      addIssue_html_too_large: 'The HTML is over the 2 MiB limit.',
+      addIssue_invalid_slug: 'Slug must start with a letter or digit and use only letters, digits, . _ - (max 101 chars).',
+      addIssue_slug_taken: 'A review document with this slug already exists in this project.',
+      addIssue_not_reviewable: 'The HTML needs an <article class="doc"> body to be annotatable.',
+      addIssue_empty_article_text: 'The article body has no text to anchor notes to.',
+      addWarn_scripts_ignored: '{count} script tag(s) will not run in DSH; interactions work only in standalone.',
+      addWarn_inline_handlers_ignored: '{count} inline event handler(s) will be stripped.',
+      addWarn_title_fallback: 'No <title>; the slug will be used as the title.',
       refresh: 'Refresh',
       loading: 'Loading…',
       loadingDoc: 'Loading document…',
@@ -203,6 +239,42 @@ window.__ModuleLoader__.load({
       projectsFailed: '加载项目失败：{error}',
       projectDocsSummary: '{docs} 篇文档 · {open} 个未解决',
       projectError: '不可用：{error}',
+      addDocument: '添加文档',
+      addDocumentTitle: '添加 review 文档',
+      addDocumentHint: '向本项目添加一篇 HTML review 文档，保存到 docs/architecture/review/<slug>-review.html。',
+      addDocProject: '项目',
+      addDocFile: 'HTML 文件',
+      addDocFileHint: '从手机选一个 .html 文件，或在下面粘贴 HTML。',
+      addDocLoaded: '已载入：{name}',
+      addDocSlug: 'Slug',
+      addDocSlugHint: '字母、数字、. _ -；文件名会自动加 -review 后缀。',
+      addDocHtml: 'HTML 源码',
+      addDocHtmlHint: '最大 2 MiB。DSH 会剥离脚本和内联事件；可批注内容请放在 article.doc 内。',
+      addDocHtmlPlaceholder: '在这里粘贴完整的 review HTML…',
+      addDocCheck: '检查',
+      addDocChecking: '检查中…',
+      addDocSave: '添加文档',
+      addDocSaving: '添加中…',
+      addDocPreflightTitle: '预检结果',
+      addDocReady: '可以添加 — “{title}”，正文 {chars} 字。',
+      addDocFixFirst: '先修正这些问题：',
+      addDocWarnings: '提示',
+      addDocCounts: '脚本：{scripts} · 内联事件：{handlers}',
+      addDocSuccess: '已添加文档：{title}（{slug}）',
+      addDocTooLarge: '文件超过 2 MiB。',
+      addDocFileReadFailed: '读取文件失败：{error}',
+      addDocPreflightFailed: '检查文档失败：{error}',
+      addDocFailed: '添加文档失败：{error}',
+      addDocProjectUnavailable: '请先选择项目。',
+      addIssue_html_required: '请选择 HTML 文件或粘贴 HTML。',
+      addIssue_html_too_large: 'HTML 超过 2 MiB。',
+      addIssue_invalid_slug: 'Slug 需以字母或数字开头，只含字母、数字、. _ -，最多 101 字符。',
+      addIssue_slug_taken: '这个项目里已有同名 slug 的 review 文档。',
+      addIssue_not_reviewable: 'HTML 需要包含 <article class="doc"> 正文才可批注。',
+      addIssue_empty_article_text: 'article 正文没有可锚定的文字。',
+      addWarn_scripts_ignored: '{count} 个脚本不会在 DSH 运行；交互只在 standalone 生效。',
+      addWarn_inline_handlers_ignored: '{count} 个内联事件会被剥离。',
+      addWarn_title_fallback: '没有 <title>，将用 slug 作为标题。',
       refresh: '刷新',
       loading: '加载中…',
       loadingDoc: '加载文档…',
@@ -301,6 +373,17 @@ window.__ModuleLoader__.load({
       const date = new Date(value)
       if (Number.isNaN(date.getTime())) return ''
       try { return date.toLocaleString() } catch { return String(value) }
+    }
+
+    function suggestedReviewSlug(fileName) {
+      const stem = String(fileName || '').replace(/\.html?$/i, '')
+      const slug = stem.endsWith('-review') ? stem.slice(0, -7) : stem
+      return slug
+        .replace(/\s+/g, '-')
+        .replace(/[^A-Za-z0-9._-]/g, '-')
+        .replace(/^[^A-Za-z0-9]+/, '')
+        .replace(/[^A-Za-z0-9]+$/, '')
+        .slice(0, 101)
     }
 
     function escapePlanHtml(value) {
@@ -700,6 +783,36 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 @media (prefers-reduced-motion:reduce){
   .zyr-notes{transition:none}
 }
+.zyr-modal-backdrop{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)}
+.zyr-modal{display:flex;flex-direction:column;width:min(640px,100%);max-height:min(92vh,860px);max-height:min(92dvh,860px);overflow:hidden;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-shadow-lv3,0 18px 60px rgba(0,0,0,.3))}
+.zyr-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex:none;padding:14px 16px 12px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.zyr-modal-title{margin:0;font-size:16px;line-height:1.4;font-weight:600}
+.zyr-modal-body{display:flex;flex:1 1 auto;flex-direction:column;gap:11px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px}
+.zyr-modal-foot{display:flex;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--dsw-alias-border-l1)}
+.zyr-adddoc-hint{margin:3px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}
+.zyr-adddoc-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.zyr-adddoc-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.zyr-adddoc-input,.zyr-adddoc-select{width:100%;height:36px;max-width:none;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
+.zyr-adddoc-file{width:100%;max-width:100%;min-width:0;font:inherit;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.zyr-adddoc-file::file-selector-button{height:32px;margin-right:10px;padding:0 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
+.zyr-adddoc-html{min-height:150px;max-height:30dvh;resize:vertical;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.zyr-adddoc-small{margin:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.zyr-adddoc-preflight{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);font-size:12px;line-height:1.5}
+.zyr-adddoc-preflight[data-valid="false"]{border-color:var(--dsw-alias-state-error-primary)}
+.zyr-adddoc-ok{color:var(--dsw-alias-state-success-primary)}
+.zyr-adddoc-list{margin:0;padding-left:1.25em}
+.zyr-adddoc-list li{overflow-wrap:anywhere}
+.zyr-adddoc-input:focus-visible,.zyr-adddoc-file:focus-visible,.zyr-adddoc-html:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+@container (max-width:1080px){
+  .zyr-modal-backdrop{align-items:flex-end;padding:0}
+  .zyr-modal{width:100%;max-height:92vh;max-height:92dvh;border-radius:16px 16px 0 0;border-bottom:0}
+  .zyr-modal-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .zyr-adddoc-select{max-width:none;width:100%}
+}
+@media (pointer:coarse){
+  .zyr-adddoc-input,.zyr-adddoc-select,.zyr-adddoc-file,.zyr-adddoc-html{font-size:16px}
+  .zyr-adddoc-file::file-selector-button{height:40px}
+}
 `
 
     // ── small components ────────────────────────────────────────────────────
@@ -841,6 +954,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [planQuery, setPlanQuery] = useState('')
       const [planFilter, setPlanFilter] = useState('all')
       const [planExpanded, setPlanExpanded] = useState({})
+      const [addDocOpen, setAddDocOpen] = useState(false)
+      const [addDocProjectId, setAddDocProjectId] = useState('')
+      const [addDocSlug, setAddDocSlug] = useState('')
+      const [addDocHtml, setAddDocHtml] = useState('')
+      const [addDocFileName, setAddDocFileName] = useState('')
+      const [addDocPhase, setAddDocPhase] = useState('idle')
+      const [addDocError, setAddDocError] = useState('')
+      const [addDocPreflight, setAddDocPreflight] = useState(null)
 
       const activeProject = projects.find((project) => project.id === projectId) || null
       const docs = activeProject && Array.isArray(activeProject.docs) ? activeProject.docs : []
@@ -881,6 +1002,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const scopeRef = useRef(null)
       const captureTimer = useRef(0)
       const notifyRef = useRef(null)
+      const pendingAddedDocRef = useRef(null)
 
       // Projects with their per-project document summaries. Refreshing this
       // list never resets the current document if it still exists.
@@ -891,12 +1013,23 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         requestJson('/projects').then((data) => {
           if (cancelled) return
           const rows = Array.isArray(data.projects) ? data.projects : []
+          const pending = pendingAddedDocRef.current
+          const pendingProject = pending ? rows.find((row) => row.id === pending.projectId) : null
+          const pendingReady = !!pendingProject
+            && Array.isArray(pendingProject.docs)
+            && pendingProject.docs.some((row) => row.slug === pending.slug)
+          if (pendingReady) pendingAddedDocRef.current = null
           setProjects(rows)
           setProjectsLoading(false)
-          setProjectId((previous) => {
-            if (previous && rows.some((row) => row.id === previous)) return previous
-            return rows.length > 0 ? rows[0].id : ''
-          })
+          if (pendingReady) {
+            setProjectId(pending.projectId)
+            setSlug(pending.slug)
+          } else {
+            setProjectId((previous) => {
+              if (previous && rows.some((row) => row.id === previous)) return previous
+              return rows.length > 0 ? rows[0].id : ''
+            })
+          }
         }).catch((error) => {
           if (cancelled) return
           setProjectsError(errorMessage(error))
@@ -1073,7 +1206,9 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       useEffect(() => {
         const onKey = (event) => {
           if (event.key !== 'Escape') return
-          if (notifyOpen) {
+          if (addDocOpen) {
+            if (addDocPhase !== 'checking' && addDocPhase !== 'saving') closeAddDocument()
+          } else if (notifyOpen) {
             setNotifyOpen(false)
           } else if (compose) {
             setCompose(null)
@@ -1087,7 +1222,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-      }, [notifyOpen, compose, selection, showNotes])
+      }, [addDocOpen, addDocPhase, notifyOpen, compose, selection, showNotes])
 
       useEffect(() => {
         if (!notifyOpen || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
@@ -1236,6 +1371,105 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setDocsEpoch((value) => value + 1)
         setReviewEpoch((value) => value + 1)
         setPlanEpoch((value) => value + 1)
+      }
+
+      function openAddDocument() {
+        if (projects.length === 0) return
+        const chosen = projects.some((project) => project.id === projectId) ? projectId : projects[0].id
+        setAddDocOpen(true)
+        setAddDocProjectId(chosen)
+        setAddDocSlug('')
+        setAddDocHtml('')
+        setAddDocFileName('')
+        setAddDocPhase('idle')
+        setAddDocError('')
+        setAddDocPreflight(null)
+      }
+
+      function closeAddDocument() {
+        if (addDocPhase === 'checking' || addDocPhase === 'saving') return
+        setAddDocOpen(false)
+        setAddDocPhase('idle')
+        setAddDocError('')
+        setAddDocPreflight(null)
+      }
+
+      function resetAddDocumentCheck() {
+        setAddDocPreflight(null)
+        setAddDocError('')
+        if (addDocPhase !== 'saving') setAddDocPhase('idle')
+      }
+
+      async function loadAddDocumentFile(event) {
+        const file = event.target.files && event.target.files[0]
+        if (!file) return
+        if (file.size > 2 * 1024 * 1024) {
+          setAddDocError(t('addDocTooLarge'))
+          return
+        }
+        try {
+          const text = await file.text()
+          setAddDocHtml(text)
+          setAddDocFileName(file.name)
+          setAddDocSlug(suggestedReviewSlug(file.name))
+          resetAddDocumentCheck()
+        } catch (error) {
+          setAddDocError(t('addDocFileReadFailed', { error: errorMessage(error) }))
+        }
+      }
+
+      async function preflightAddDocument() {
+        if (!addDocProjectId) { setAddDocError(t('addDocProjectUnavailable')); return }
+        setAddDocPhase('checking')
+        setAddDocError('')
+        try {
+          const result = await requestJson(
+            '/projects/' + encodeURIComponent(addDocProjectId) + '/docs/_preflight',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slug: addDocSlug, html: addDocHtml }),
+            },
+          )
+          setAddDocPreflight(result)
+          setAddDocPhase('idle')
+        } catch (error) {
+          setAddDocPhase('idle')
+          setAddDocError(t('addDocPreflightFailed', { error: errorMessage(error) }))
+        }
+      }
+
+      async function confirmAddDocument() {
+        if (!addDocPreflight || addDocPreflight.valid !== true) return
+        setAddDocPhase('saving')
+        setAddDocError('')
+        try {
+          const result = await requestJson(
+            '/projects/' + encodeURIComponent(addDocProjectId) + '/docs/_add',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slug: addDocSlug, html: addDocHtml }),
+            },
+          )
+          const added = result.document || {}
+          pendingAddedDocRef.current = { projectId: addDocProjectId, slug: added.slug || addDocSlug }
+          setAddDocOpen(false)
+          setAddDocPhase('idle')
+          setAddDocError('')
+          setAddDocPreflight(null)
+          setAddDocHtml('')
+          setAddDocSlug('')
+          setAddDocFileName('')
+          setNotice({
+            kind: 'ok',
+            text: t('addDocSuccess', { title: added.title || addDocSlug, slug: added.slug || addDocSlug }),
+          })
+          setProjectsEpoch((value) => value + 1)
+        } catch (error) {
+          setAddDocPhase('idle')
+          setAddDocError(t('addDocFailed', { error: errorMessage(error) }))
+        }
       }
 
       function captureSelection() {
@@ -1853,6 +2087,141 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             ? t('notifyAuto', { title: currentSessionTitle || currentSessionId })
             : t('notifyAutoNone')
 
+      const addDocIssues = addDocPreflight && Array.isArray(addDocPreflight.errors) ? addDocPreflight.errors : []
+      const addDocWarnings = addDocPreflight && Array.isArray(addDocPreflight.warnings) ? addDocPreflight.warnings : []
+      const addIssueText = (code) => t('addIssue_' + String(code).replace(/-/g, '_'))
+      const addWarningText = (code) => t('addWarn_' + String(code).replace(/-/g, '_'), {
+        count: code === 'scripts-ignored' ? addDocPreflight.scriptCount : addDocPreflight.inlineHandlerCount,
+      })
+      const addDocDialog = addDocOpen ? h('div', {
+        className: 'zyr-modal-backdrop',
+        onClick: (event) => { if (event.target === event.currentTarget) closeAddDocument() },
+      },
+        h('div', {
+          className: 'zyr-modal',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('addDocumentTitle'),
+          'aria-busy': addDocPhase === 'checking' || addDocPhase === 'saving' ? 'true' : 'false',
+        },
+          h('div', { className: 'zyr-modal-head' },
+            h('div', null,
+              h('h2', { className: 'zyr-modal-title' }, t('addDocumentTitle')),
+              h('p', { className: 'zyr-adddoc-hint' }, t('addDocumentHint')),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'zyr-iconbtn',
+              'aria-label': t('close'),
+              title: t('close'),
+              disabled: addDocPhase === 'checking' || addDocPhase === 'saving',
+              onClick: closeAddDocument,
+            }, '×'),
+          ),
+          h('div', { className: 'zyr-modal-body' },
+            h('label', { className: 'zyr-adddoc-field' },
+              h('span', { className: 'zyr-adddoc-label' }, t('addDocProject')),
+              h('select', {
+                className: 'zyr-select zyr-adddoc-select',
+                value: addDocProjectId,
+                disabled: addDocPhase === 'checking' || addDocPhase === 'saving',
+                'aria-label': t('addDocProject'),
+                onChange: (event) => { setAddDocProjectId(event.target.value); resetAddDocumentCheck() },
+              }, projects.map((project) => h('option', { key: project.id, value: project.id },
+                (project.label || project.id) + ' · ' + (project.docs || []).length + ' docs'))),
+            ),
+            h('label', { className: 'zyr-adddoc-field' },
+              h('span', { className: 'zyr-adddoc-label' }, t('addDocFile')),
+              h('input', {
+                type: 'file',
+                className: 'zyr-adddoc-file',
+                accept: '.html,.htm,text/html',
+                disabled: addDocPhase === 'checking' || addDocPhase === 'saving',
+                onChange: loadAddDocumentFile,
+              }),
+            ),
+            h('p', { className: 'zyr-adddoc-small' },
+              addDocFileName ? t('addDocLoaded', { name: addDocFileName }) : t('addDocFileHint')),
+            h('label', { className: 'zyr-adddoc-field' },
+              h('span', { className: 'zyr-adddoc-label' }, t('addDocSlug')),
+              h('input', {
+                type: 'text',
+                className: 'zyr-adddoc-input',
+                value: addDocSlug,
+                disabled: addDocPhase === 'checking' || addDocPhase === 'saving',
+                autoCapitalize: 'none',
+                spellCheck: false,
+                placeholder: 'ui-data-foundation',
+                onChange: (event) => { setAddDocSlug(event.target.value); resetAddDocumentCheck() },
+              }),
+            ),
+            h('p', { className: 'zyr-adddoc-small' }, t('addDocSlugHint')),
+            h('label', { className: 'zyr-adddoc-field' },
+              h('span', { className: 'zyr-adddoc-label' }, t('addDocHtml')),
+              h('textarea', {
+                className: 'zyr-textarea zyr-adddoc-html',
+                value: addDocHtml,
+                disabled: addDocPhase === 'checking' || addDocPhase === 'saving',
+                placeholder: t('addDocHtmlPlaceholder'),
+                spellCheck: false,
+                onChange: (event) => { setAddDocHtml(event.target.value); resetAddDocumentCheck() },
+              }),
+            ),
+            h('p', { className: 'zyr-adddoc-small' }, t('addDocHtmlHint')),
+            addDocError ? h('div', { className: 'zyr-error', role: 'alert' }, addDocError) : null,
+            addDocPreflight ? h('div', {
+              className: 'zyr-adddoc-preflight',
+              'data-valid': addDocPreflight.valid === true ? 'true' : 'false',
+            },
+              h('strong', null, t('addDocPreflightTitle')),
+              addDocPreflight.valid === true
+                ? h('div', { className: 'zyr-adddoc-ok' }, t('addDocReady', {
+                  title: addDocPreflight.title,
+                  chars: addDocPreflight.textChars,
+                }))
+                : h('div', { className: 'zyr-error' }, t('addDocFixFirst')),
+              addDocIssues.length > 0
+                ? h('ul', { className: 'zyr-adddoc-list' },
+                  addDocIssues.map((code) => h('li', { key: code }, addIssueText(code))))
+                : null,
+              addDocWarnings.length > 0
+                ? h('div', null,
+                  h('strong', null, t('addDocWarnings')),
+                  h('ul', { className: 'zyr-adddoc-list' },
+                    addDocWarnings.map((code) => h('li', { key: code }, addWarningText(code)))),
+                )
+                : null,
+              h('p', { className: 'zyr-adddoc-small' }, t('addDocCounts', {
+                scripts: addDocPreflight.scriptCount,
+                handlers: addDocPreflight.inlineHandlerCount,
+              })),
+            ) : null,
+          ),
+          h('div', { className: 'zyr-modal-foot' },
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              disabled: addDocPhase === 'checking' || addDocPhase === 'saving',
+              onClick: closeAddDocument,
+            }, t('cancel')),
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              disabled: addDocPhase === 'checking' || addDocPhase === 'saving'
+                || !addDocProjectId || !addDocSlug.trim() || !addDocHtml.trim(),
+              onClick: preflightAddDocument,
+            }, addDocPhase === 'checking' ? t('addDocChecking') : t('addDocCheck')),
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-primary',
+              disabled: addDocPhase === 'checking' || addDocPhase === 'saving'
+                || !addDocPreflight || addDocPreflight.valid !== true,
+              onClick: confirmAddDocument,
+            }, addDocPhase === 'saving' ? t('addDocSaving') : t('addDocSave')),
+          ),
+        ),
+      ) : null
+
       return h('div', {
         className: 'zyr-root',
         onMouseUp: scheduleCapture,
@@ -1995,6 +2364,12 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 ) : null,
               ),
               ) : null,
+              view === 'docs' ? h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-outline',
+                disabled: projectsLoading || projects.length === 0,
+                onClick: openAddDocument,
+              }, t('addDocument')) : null,
               h('button', {
                 type: 'button',
                 className: 'zyr-btn zyr-btn-outline',
@@ -2005,6 +2380,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           ),
         ),
         shownState,
+        addDocDialog,
         notice
           ? h('div', { className: 'zyr-toast', 'data-kind': notice.kind || 'neutral', role: 'status' }, notice.text)
           : null,

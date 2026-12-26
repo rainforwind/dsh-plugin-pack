@@ -81,4 +81,13 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] `doc_review_create`：quote → Host 算 start/end/prefix/suffix → open note；重复需 occurrence
 - [x] `doc_review_delete`：定位后 DELETE；正常处理用 set_status resolved
 - [x] 27 项 tests；live create → get → UI Jump → delete + 时间戳恢复
-- [ ] 后续：list 按项目 scope 收紧；UI 上传/添加 review 文档
+- [x] 2026-12-26：UI 添加 review 文档（Add document + preflight）
+
+## 追加：Add document 对话框（手机 / Tailscale，2026-12-26）
+
+- [x] Documents 顶栏 Add document；file input / 粘贴 HTML / slug 自动 / Check / Add
+- [x] Host `_preflight` + `_add`：reviewable、2MiB、slug 冲突、wx 不覆盖、path guard、script warning
+- [x] 保存后 `/projects` 刷新并自动选中新文档
+- [x] 29 tests；1454 + 390×844 via Tailscale 通过：File.text → preflight → add → 选区 → 批注 → 删除
+- [x] 测试临时 HTML/notes JSON 清理，UI 回 4 docs / ui-data-foundation
+- [ ] 后续：文档删除/重命名/overwrite、实体手机真机验证

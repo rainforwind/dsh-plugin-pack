@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -424,6 +424,66 @@ test('a project without a task tree answers available:false; bad source paths ar
   response = await call(escapeHarness.route, { url: '/zyagent-doc-review/api/projects/escape/plan/node/P0' })
   assert.equal(response.status, 400)
   assert.equal(JSON.parse(response.body).error, 'invalid-plan-node-path')
+})
+
+test('document preflight validates HTML and adding a document writes the review file without overwriting', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'doc-review-add-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const { route } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const html = '<!doctype html><html><head><title>New &amp; Review</title></head><body><article class="doc"><h1>New Title</h1><p>Fix this sentence.</p></article><script>ignored()</script></body></html>'
+  const base = '/zyagent-doc-review/api/projects/zyagent/docs/'
+  const preflight = await call(route, { method: 'POST', url: base + '_preflight', body: { slug: 'new-topic', html } })
+  assert.equal(preflight.status, 200)
+  const pre = JSON.parse(preflight.body)
+  assert.equal(pre.valid, true)
+  assert.equal(pre.reviewable, true)
+  assert.equal(pre.title, 'New & Review')
+  assert.equal(pre.textChars, 27)
+  assert.equal(pre.scriptCount, 1)
+  assert.equal(pre.slugAvailable, true)
+  assert.deepEqual(pre.warnings, ['scripts-ignored'])
+
+  const added = await call(route, { method: 'POST', url: base + '_add', body: { slug: 'new-topic', html } })
+  assert.equal(added.status, 201)
+  const result = JSON.parse(added.body)
+  assert.equal(result.document.slug, 'new-topic')
+  assert.equal(result.document.title, 'New & Review')
+  assert.equal(result.path, 'docs/architecture/review/new-topic-review.html')
+  assert.equal(await readFile(path.join(root, 'docs', 'architecture', 'review', 'new-topic-review.html'), 'utf8'), html)
+
+  const again = await call(route, { method: 'POST', url: base + '_preflight', body: { slug: 'new-topic', html } })
+  const againData = JSON.parse(again.body)
+  assert.equal(againData.valid, false)
+  assert.ok(againData.errors.includes('slug-taken'))
+  assert.equal((await call(route, { method: 'POST', url: base + '_add', body: { slug: 'new-topic', html } })).status, 409)
+})
+
+test('document preflight rejects non-reviewable HTML, invalid slugs and path escapes', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'doc-review-reject-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const { route } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const base = '/zyagent-doc-review/api/projects/zyagent/docs/'
+  const plain = await call(route, {
+    method: 'POST',
+    url: base + '_preflight',
+    body: { slug: 'plain', html: '<!doctype html><html><body><p>plain</p></body></html>' },
+  })
+  const plainData = JSON.parse(plain.body)
+  assert.equal(plainData.valid, false)
+  assert.ok(plainData.errors.includes('not-reviewable'))
+  assert.equal((await call(route, { method: 'POST', url: base + '_add', body: { slug: 'plain', html: '<p>plain</p>' } })).status, 400)
+
+  const escape = await call(route, {
+    method: 'POST',
+    url: base + '_add',
+    body: { slug: '../escape', html: '<article class="doc">x</article>' },
+  })
+  assert.equal(escape.status, 400)
+  assert.ok(JSON.parse(escape.body).errors.includes('invalid-slug'))
 })
 
 test('the Host registers discoverable doc-review tools and a doc-review skill', () => {
