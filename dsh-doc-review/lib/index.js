@@ -488,7 +488,7 @@ export function apply(ctx, config = {}) {
   // skill catalog. Both use the same projects + review-server proxy as the UI.
   const tools = ctx.get('tools')
   if (tools && typeof tools.register === 'function') {
-    for (const tool of createDocReviewTools({ projects, fetchReview, standaloneUrl })) {
+    for (const tool of createDocReviewTools({ projects, fetchReview, standaloneUrl, prepareDocument })) {
       ctx.effect(() => tools.register(tool), 'dsh-doc-review: tool ' + tool.name)
     }
   } else {

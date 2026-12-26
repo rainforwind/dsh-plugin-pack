@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Document review",
-    "description": "Review zyagent rich HTML documents and task trees inside the DSH WebUI. Selecting text creates anchored notes; saving a note wakes the DSH session currently shown in the main view. Agents get doc_review_list/get/set_status tools and a doc-review skill, with no shell required."
+    "description": "Review zyagent rich HTML documents and task trees inside the DSH WebUI. Selecting text creates anchored notes; saving a note wakes the DSH session currently shown in the main view. Agents get doc_review_list/get/read_document/create/set_status/delete tools and a doc-review skill, with no shell required."
   }
 }

@@ -7,6 +7,8 @@
  * package import for @deepseek-ai/dsh-tools.
  */
 
+import { articleText, locateQuote } from './document-text.js'
+
 const STATUSES = ['open', 'resolved', 'all']
 
 function isObject(value) {
@@ -94,7 +96,7 @@ function byNewest(left, right) {
   return rightKey.localeCompare(leftKey)
 }
 
-export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
+export function createDocReviewTools({ projects, fetchReview, standaloneUrl, prepareDocument }) {
   async function listNotes(args = {}) {
     const input = isObject(args) ? args : {}
     const status = input.status === undefined ? 'open' : input.status
@@ -155,8 +157,7 @@ export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
     }
   }
 
-  async function getNote(args = {}) {
-    const input = isObject(args) ? args : {}
+  async function findNoteForInput(input) {
     const noteId = readString(input.noteId)
     if (!noteId) throw new Error('noteId is required')
     const selected = selectProjects(projects, input.project)
@@ -179,7 +180,12 @@ export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
     if (hits.length > 1) {
       throw new Error('note id is ambiguous across projects; pass project: ' + hits.map((hit) => hit.project.id).join(', '))
     }
-    const { project, note } = hits[0]
+    return hits[0]
+  }
+
+  async function getNote(args = {}) {
+    const input = isObject(args) ? args : {}
+    const { project, note } = await findNoteForInput(input)
     let docTitle = note.doc
     try {
       const docs = await readDocs(project, fetchReview)
@@ -210,31 +216,10 @@ export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
 
   async function setNoteStatus(args = {}) {
     const input = isObject(args) ? args : {}
-    const noteId = readString(input.noteId)
     const status = input.status
-    if (!noteId) throw new Error('noteId is required')
     if (status !== 'open' && status !== 'resolved') throw new Error('status must be open or resolved')
-    const selected = selectProjects(projects, input.project)
-    const docFilter = readString(input.doc)
-    const hits = []
-    const errors = []
-    for (const project of selected) {
-      try {
-        const notes = await readInbox(project, fetchReview, 'all')
-        for (const note of notes) {
-          if (note.id === noteId && (!docFilter || note.doc === docFilter)) hits.push({ project, note })
-        }
-      } catch (error) {
-        errors.push({ project: project.id, error: String((error && error.message) || error) })
-      }
-    }
-    if (hits.length === 0) {
-      throw new Error(`note not found: ${noteId}${errors.length ? ' (' + errors.map((e) => e.project + ': ' + e.error).join('; ') + ')' : ''}`)
-    }
-    if (hits.length > 1) {
-      throw new Error('note id is ambiguous across projects; pass project: ' + hits.map((hit) => hit.project.id).join(', '))
-    }
-    const { project, note } = hits[0]
+    const { project, note } = await findNoteForInput(input)
+    const noteId = note.id
     const previous = note.status
     const upstream = await fetchReview(
       project.reviewServerUrl,
@@ -259,7 +244,161 @@ export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
     }
   }
 
-  const result = (value) => ({ type: 'text', text: value })
+  async function findDocumentForInput(input) {
+    const slug = readString(input.doc)
+    if (!slug) throw new Error('doc is required')
+    const selected = selectProjects(projects, input.project)
+    const hits = []
+    const errors = []
+    const available = []
+    for (const project of selected) {
+      try {
+        const docs = await readDocs(project, fetchReview)
+        for (const doc of docs) available.push(doc.slug)
+        const meta = docs.find((doc) => doc.slug === slug)
+        if (meta) hits.push({ project, meta })
+      } catch (error) {
+        errors.push({ project: project.id, error: String((error && error.message) || error) })
+      }
+    }
+    if (hits.length === 0) {
+      const suffix = errors.length ? ' (' + errors.map((e) => e.project + ': ' + e.error).join('; ') + ')' : ''
+      const names = [...new Set(available)].join(', ')
+      throw new Error(`unknown document "${slug}"${names ? '; available: ' + names : ''}${suffix}`)
+    }
+    if (hits.length > 1) {
+      throw new Error('document slug is ambiguous across projects; pass project: ' + hits.map((hit) => hit.project.id).join(', '))
+    }
+    return hits[0]
+  }
+
+  async function loadDocumentPage(project, slug) {
+    const upstream = await fetchReview(project.reviewServerUrl, '/review/' + encodeURIComponent(slug))
+    if (upstream.status !== 200) {
+      const detail = upstream.data && (upstream.data.error || upstream.data.detail)
+      throw new Error(`read document ${project.id}/${slug} failed: ${detail || ('HTTP ' + upstream.status)}`)
+    }
+    const doc = prepareDocument(upstream.text)
+    return { ...doc, text: articleText(doc.html) ?? '' }
+  }
+
+  async function readDocumentPath(project, slug) {
+    try {
+      const upstream = await fetchReview(project.reviewServerUrl, '/api/reviews/' + encodeURIComponent(slug))
+      if (upstream.status === 200 && upstream.data && upstream.data.meta && typeof upstream.data.meta.path === 'string') {
+        return upstream.data.meta.path
+      }
+    } catch {
+      // The path is a convenience field; the text is still useful without it.
+    }
+    return ''
+  }
+
+  async function readDocument(args = {}) {
+    const input = isObject(args) ? args : {}
+    const doc = readString(input.doc)
+    if (!doc) throw new Error('doc is required')
+    const offset = readOffset(input.offset)
+    const limit = readLimit(input.limit, 12000, 50000)
+    const hit = await findDocumentForInput(input)
+    const loaded = await loadDocumentPage(hit.project, doc)
+    const totalChars = loaded.text.length
+    const text = loaded.text.slice(offset, offset + limit)
+    return {
+      ok: true,
+      project: hit.project.id,
+      projectLabel: hit.project.label,
+      doc,
+      docTitle: hit.meta.title || loaded.title || doc,
+      reviewable: loaded.reviewable,
+      path: await readDocumentPath(hit.project, doc),
+      standaloneUrl: standaloneUrl ? standaloneUrl(hit.project.reviewServerUrl, doc) : '',
+      totalChars,
+      offset,
+      limit,
+      returned: text.length,
+      hasMore: offset + text.length < totalChars,
+      text,
+    }
+  }
+
+  async function createNote(args = {}) {
+    const input = isObject(args) ? args : {}
+    const doc = readString(input.doc)
+    const text = readString(input.text)
+    if (!doc) throw new Error('doc is required')
+    if (!text) throw new Error('text is required')
+    if (text.length > 8000) throw new Error('text must be at most 8000 characters')
+    const occurrence = input.occurrence === undefined || input.occurrence === null ? undefined : input.occurrence
+    const hit = await findDocumentForInput(input)
+    const loaded = await loadDocumentPage(hit.project, doc)
+    if (!loaded.reviewable) {
+      throw new Error('document is not reviewable (missing <article class="doc">); cannot create an anchored note')
+    }
+    const located = locateQuote(loaded.text, input.quote, occurrence)
+    if (!located.ok) throw new Error(located.error)
+    if (located.quote.length > 8000) throw new Error('the located quote is longer than 8000 characters')
+    const prefix = loaded.text.slice(Math.max(0, located.start - 32), located.start)
+    const suffix = loaded.text.slice(located.end, Math.min(loaded.text.length, located.end + 32))
+    const upstream = await fetchReview(
+      hit.project.reviewServerUrl,
+      '/api/reviews/' + encodeURIComponent(doc) + '/notes',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quote: located.quote,
+          text,
+          start: located.start,
+          end: located.end,
+          prefix,
+          suffix,
+          notify: false,
+        }),
+      },
+    )
+    const data = requireData(hit.project, upstream, 'create note')
+    const saved = data.note || {}
+    return {
+      ok: true,
+      project: hit.project.id,
+      projectLabel: hit.project.label,
+      doc,
+      docTitle: hit.meta.title || loaded.title || doc,
+      id: saved.id,
+      status: saved.status || 'open',
+      quote: saved.quote || located.quote,
+      text: saved.text || text,
+      start: saved.start === undefined ? located.start : saved.start,
+      end: saved.end === undefined ? located.end : saved.end,
+      occurrence: located.occurrence,
+      occurrences: located.occurrences,
+      match: located.match,
+      created_at: saved.created_at || '',
+      updated_at: saved.updated_at || '',
+      standaloneUrl: standaloneUrl ? standaloneUrl(hit.project.reviewServerUrl, doc) : '',
+      notified: false,
+    }
+  }
+
+  async function deleteNote(args = {}) {
+    const input = isObject(args) ? args : {}
+    const { project, note } = await findNoteForInput(input)
+    const upstream = await fetchReview(
+      project.reviewServerUrl,
+      '/api/reviews/' + encodeURIComponent(note.doc) + '/notes/' + encodeURIComponent(note.id),
+      { method: 'DELETE' },
+    )
+    requireData(project, upstream, 'delete note')
+    return {
+      ok: true,
+      project: project.id,
+      projectLabel: project.label,
+      doc: note.doc,
+      id: note.id,
+      deleted: true,
+    }
+  }
 
   const listText = (value) => {
     const lines = [`doc review notes (status=${value.status}): ${value.total} total, showing ${value.returned}.`]
@@ -278,6 +417,25 @@ export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
 
   const getText = (value) => JSON.stringify(value, null, 2)
   const setText = (value) => `note ${value.id} (${value.project}/${value.doc}): ${value.previous} -> ${value.status}`
+  const documentText = (value) => [
+    `review document ${value.project}/${value.doc} — ${value.docTitle}`,
+    `reviewable: ${value.reviewable}; path: ${value.path || '(unknown)'}; ${value.totalChars} chars; showing ${value.offset}..${value.offset + value.returned}`,
+    value.standaloneUrl,
+    '',
+    value.text,
+    '',
+    value.hasMore
+      ? `More: call doc_review_read_document with offset ${value.offset + value.returned} (limit ${value.limit}).`
+      : 'End of document text.',
+  ].join('\n')
+  const createdText = (value) => [
+    `Created note ${value.id} in ${value.project}/${value.doc} [${value.status}].`,
+    `anchor ${value.start}..${value.end} (${value.match} match; occurrence ${value.occurrence}/${value.occurrences})`,
+    `quote: ${value.quote}`,
+    `text: ${value.text}`,
+    'No session notification was sent.',
+  ].join('\n')
+  const deletedText = (value) => `Deleted note ${value.id} from ${value.project}/${value.doc}.`
 
   return [
     {
@@ -344,12 +502,76 @@ export function createDocReviewTools({ projects, fetchReview, standaloneUrl }) {
       host: 'independent',
       async execute(args) { return setNoteStatus(args) },
     },
+    {
+      name: 'doc_review_read_document',
+      description: 'Read a reviewed document as plain text — the same text map that anchors use. Use this before creating a note so the quote matches exactly. Returns document metadata, total character count and a page of text; use offset and limit to continue.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          doc: { type: 'string', description: 'Document slug from doc_review_list.' },
+          project: { type: 'string', description: 'Project id when the slug could exist in several projects.' },
+          offset: { type: 'integer', description: 'Character offset into the document text (default 0).' },
+          limit: { type: 'integer', description: 'Maximum characters to return (default 12000, max 50000).' },
+        },
+        required: ['doc'],
+      },
+      output: {
+        schema: { type: 'object' },
+        render: (_args, value) => [{ type: 'text', text: documentText(value) }],
+      },
+      host: 'independent',
+      isConcurrencySafe: () => true,
+      async execute(args) { return readDocument(args) },
+    },
+    {
+      name: 'doc_review_create',
+      description: 'Create an anchored doc-review note from a passage in a reviewed document. Read the document with doc_review_read_document first; pass doc (slug), text (the feedback) and quote (text from the document). The Host locates the quote in the article text and writes start/end/prefix/suffix through the same review-server writer as the UI. If the quote occurs more than once, pass occurrence (1-based) or a longer quote. Creates an open note and does not wake a session.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          doc: { type: 'string', description: 'Document slug from doc_review_list.' },
+          text: { type: 'string', description: 'The review feedback to save (max 8000 characters).' },
+          quote: { type: 'string', description: 'A passage from the document text to anchor the note to.' },
+          occurrence: { type: 'integer', description: 'Which 1-based occurrence of the quote to use when it repeats.' },
+          project: { type: 'string', description: 'Project id when the slug could exist in several projects.' },
+        },
+        required: ['doc', 'text', 'quote'],
+      },
+      output: {
+        schema: { type: 'object' },
+        render: (_args, value) => [{ type: 'text', text: createdText(value) }],
+      },
+      host: 'independent',
+      async execute(args) { return createNote(args) },
+    },
+    {
+      name: 'doc_review_delete',
+      description: 'Permanently delete a doc-review note. Prefer doc_review_set_status resolved for feedback you handled; use delete only when the user asks to withdraw or remove the note. It removes the note through the review server and does not wake a session.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          noteId: { type: 'string', description: 'Note id.' },
+          project: { type: 'string', description: 'Project id to narrow the lookup; usually unnecessary.' },
+          doc: { type: 'string', description: 'Optional document slug to narrow the lookup.' },
+        },
+        required: ['noteId'],
+      },
+      output: {
+        schema: { type: 'object' },
+        render: (_args, value) => [{ type: 'text', text: deletedText(value) }],
+      },
+      host: 'independent',
+      async execute(args) { return deleteNote(args) },
+    },
   ]
 }
 
 export const DOC_REVIEW_SKILL = {
   name: 'doc-review',
-  description: 'Use after a [dsh-doc-review] note message, or when the user asks to read, inspect or resolve doc-review notes for zyagent or other configured projects. Shows the doc_review_list/get/set_status tools; no shell or CLI is needed.',
+  description: 'Use after a [dsh-doc-review] note message, or when the user asks to read, inspect, create, resolve or delete doc-review notes for zyagent or other configured projects. Shows doc_review_list/get/read_document/create/set_status/delete tools; no shell or CLI is needed.',
   source: 'runtime',
   provider: 'dsh-doc-review',
   invocation: { modelInvocable: true, userInvocable: true },
@@ -362,7 +584,10 @@ export const DOC_REVIEW_SKILL = {
     '- `doc_review_list` — list notes (defaults to open). Optional: `project`, `doc`, `status` (open/resolved/all), `limit`, `offset`.',
     '  The result also shows each project document and its open count, plus truncated excerpts.',
     '- `doc_review_get` — read one note in full: quote, note text, anchor offsets, prefix/suffix, status and document metadata.',
+    '- `doc_review_read_document` — read a reviewed document as plain text (same text map as anchors); optional `offset` / `limit`.',
+    '- `doc_review_create` — create an anchored open note from `doc`, `quote`, `text`; optional `occurrence` for repeated quotes.',
     '- `doc_review_set_status` — set one note to `resolved` or reopen it as `open`.',
+    '- `doc_review_delete` — permanently remove a note (use when asked to withdraw it; resolving is the normal closure).',
     '',
     '## Workflow',
     '1. After a `[dsh-doc-review]` followup, call `doc_review_list` for that project (or simply list open notes).',
@@ -370,10 +595,13 @@ export const DOC_REVIEW_SKILL = {
     '3. Read the actual source document named by the review item and make the change the note asks for.',
     '4. Only after verifying the change, call `doc_review_set_status` with `status: "resolved"`. Reopen it if the fix is wrong or the feedback is not satisfied.',
     '',
+    '## Creating and deleting notes',
+    'To leave feedback: call `doc_review_read_document` first, choose a short quote from the returned text, then call `doc_review_create` with `doc`, `quote`, `text`. The tool locates the quote and computes start/end/prefix/suffix; do not supply offsets. If the quote occurs more than once, pass `occurrence` (1-based) or a longer quote.',
+    'Use `doc_review_delete` only when asked to withdraw or remove a note. Note creation/deletion use the same review server as the UI and do not notify a session.',
+    '',
     '`doc_review_list` shows truncated excerpts; use `doc_review_get` before acting. Notes are per project: project id and document slug come from the list result or the followup message.',
     'Never edit docs/reviews/*.json directly — these tools call the review server (the single writer).',
     'Review-note status is not a task-tree node state (a resolved note does not mean a task is done).',
-    'Creating or deleting a note is not available through tools; use the Document review UI.',
     '',
   ].join('\n'),
 }

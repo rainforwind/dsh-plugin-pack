@@ -113,7 +113,7 @@ instructs an agent to use).
 
 ## Agent surface
 
-Enabling this bundle registers three Host tools in every agent's tool list and
+Enabling this bundle registers six Host tools in every agent's tool list and
 one runtime skill in every session's skill catalog. A session therefore learns
 the capability and its tool names without a shell, CLI, environment variable or
 per-session setup.
@@ -122,18 +122,48 @@ per-session setup.
 |---|---|
 | `doc_review_list` | list notes (default `status: open`); optional `project`, `doc`, `status`, `limit`, `offset`; also returns project/document counts and truncated excerpts |
 | `doc_review_get` | full note quote, text, anchor offsets, prefix/suffix, status and document metadata |
+| `doc_review_read_document` | read the annotatable article text (same text map as anchors), path, total size and paging info |
+| `doc_review_create` | create an anchored open note from `doc`, `quote`, `text` (optional `occurrence`); the Host locates the quote and computes `start/end/prefix/suffix` |
 | `doc_review_set_status` | mark a note `resolved` or reopen it as `open` after handling it |
+| `doc_review_delete` | permanently delete a note (use when asked to withdraw/remove it) |
 
 The `doc-review` skill supplies the workflow: list → get → change the source
-document → verify → set status. Tool results truncate list excerpts on purpose
-and say when to call `doc_review_get`.
+document → verify → set status (and read_document → create for leaving feedback,
+delete only when asked). Tool results truncate list excerpts on purpose and say
+when to call `doc_review_get`.
 
 The tools use this bundle's existing `projects` config and review-server proxy
 (the same single-writer path as the UI); they never read or write
-`docs/reviews/*.json` directly. There is intentionally no create/delete tool:
-creating an anchored note still belongs in the Document review UI. A saved
-note's followup UserMessage now names `doc_review_get` / `doc_review_set_status`
-and does not require running a CLI.
+`docs/reviews/*.json` directly. `doc_review_create` takes a `quote` from
+`doc_review_read_document` rather than offsets; if the quote repeats, pass
+`occurrence` (1-based) or a longer quote. It creates an `open` note and does
+not wake a session. `doc_review_delete` is permanent; it is for a withdrawal,
+not the normal closure. A saved note's followup UserMessage names
+`doc_review_get` / `doc_review_set_status` and does not require running a CLI.
+
+## Adding a review document
+
+The document list is **directory-discovered**, not a separate registry:
+
+- Put an HTML file at `<repoRoot>/docs/architecture/review/*.html`. The file
+  stem is the slug; a trailing `-review` is stripped
+  (`ui-data-foundation-review.html` → `ui-data-foundation`). The resulting
+  slug must match the Host's `^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$` to open
+  through the panel. Avoid duplicate slugs (`foo.html` and `foo-review.html`
+  collide).
+- `<title>` supplies the display title (the slug is the fallback). Files whose
+  name contains `visual-check` are skipped. Each project has its own
+  `repoRoot`, so documents are scoped to that project's directory.
+- The page is annotatable when it contains `<article class="doc">…</article>`;
+  anchor offsets are text-node offsets inside that article. Any other HTML is
+  listed and readable, but cannot get new anchored notes.
+- DSH does not run document scripts and strips inline event handlers, so the
+  document must render from HTML/CSS; interactive page chrome is standalone-only.
+- Discovery happens per request. Add the file, then click **Refresh** (or
+  reload) to see it; no server restart or per-document flag is needed.
+
+There is currently **no in-UI upload or add-document dialog**; adding one
+requires writing a file into the repository directory above.
 
 ## Session context
 
@@ -231,10 +261,13 @@ project whose server is down only shows its own error card in the Review Center.
 - Task-tree coverage: project plan tree/node reads from a temp project root,
   missing tree → `available:false`, unknown node 404, and source-path traversal
   rejection.
-- Agent-surface coverage: the three tools register with schemas/descriptions;
+- Agent-surface coverage: the six tools register with schemas/descriptions;
   list filters, pagination and excerpt clipping; get returns the full anchor
-  context; set_status posts through the review server; the `doc-review` skill
-  registers with tool instructions. Total: 23 tests.
+  context; set_status posts through the review server; the Host text map
+  mirrors article text/entities/whitespace and resolves repeated quotes;
+  read_document pages the article text; create posts an anchored open note
+  with `notify:false`; delete sends DELETE; the `doc-review` skill registers
+  with tool instructions. Total: 27 tests.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -258,12 +291,15 @@ project whose server is down only shows its own error card in the Review Center.
   shows the task-tree empty state. At 390×844 the task-tree JS view reports
   `innerWidth = clientWidth = scrollWidth = 390` and stacks tree/detail.
 - Live agent surface: after a plugin reload the session tool list contained
-  `doc_review_list/get/set_status` and the skill catalog listed `doc-review`;
-  loading the skill returned its instructions. `doc_review_list` returned the
-  two zyagent notes, `doc_review_get` returned the full anchor context, and
-  temporarily reopening then re-resolving one note through
-  `doc_review_set_status` worked (the test's timestamp-only JSON change was
-  restored).
+  `doc_review_list/get/read_document/create/set_status/delete` and the skill
+  catalog listed `doc-review`; loading the skill returned its instructions.
+  `doc_review_list` returned the two zyagent notes; `doc_review_get` returned
+  the full anchor context; temporarily reopening then re-resolving one note
+  through `doc_review_set_status` worked. `doc_review_read_document` returned
+  the 17160-char article; `doc_review_create` created `n-403f629127` at
+  start 975, end 993; the UI Jump highlighted exactly the quoted sentence;
+  `doc_review_delete` removed it and the UI poll dropped back to 2 notes
+  (timestamp-only JSON change restored).
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.

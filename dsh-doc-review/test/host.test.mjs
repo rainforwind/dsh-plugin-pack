@@ -7,10 +7,12 @@ import path from 'node:path'
 
 import { apply, normalizeProjects } from '../lib/index.js'
 import { consumeLegacyNotify } from '../lib/model.js'
+import { articleText, locateQuote } from '../lib/document-text.js'
 
 const SLUG = 'ui-data-foundation'
 const LIVE = 'session-live'
 const HTML = '<!doctype html><html><head><title>Review</title><style>.doc h1{color:red}:root{--bg:#fff}</style></head><body><article class="doc"><h1>Hello</h1></article><script>window.__DOC_REVIEW__={};</script></body></html>'
+const REVIEW_PAGE = '<!doctype html><html><head><title>Test Doc</title></head><body><article class="doc"><h1>Heading</h1><p>Hello &amp; <em>anchor</em> world.</p><p>repeat word and repeat word.</p></article></body></html>'
 
 function makeHarness(config = { reviewServerUrl: 'http://review.test', repoRoot: '/repo' }) {
   const routes = new Map()
@@ -82,9 +84,10 @@ function installFetch(t, responders) {
     calls.push({ pathname: url.pathname, host: url.host, method: String(init.method || 'GET').toUpperCase(), body })
     const responder = responders(url.pathname, init, body, url)
     if (responder === undefined) throw new Error('unexpected fetch ' + url.pathname)
-    return new Response(JSON.stringify(responder.body), {
+    const text = responder.text !== undefined ? responder.text : JSON.stringify(responder.body)
+    return new Response(text, {
       status: responder.status ?? 200,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': responder.text !== undefined ? 'text/html' : 'application/json' },
     })
   }
   t.after(() => { globalThis.fetch = original })
@@ -426,8 +429,11 @@ test('a project without a task tree answers available:false; bad source paths ar
 test('the Host registers discoverable doc-review tools and a doc-review skill', () => {
   const { tools, skills } = makeHarness()
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+    'doc_review_create',
+    'doc_review_delete',
     'doc_review_get',
     'doc_review_list',
+    'doc_review_read_document',
     'doc_review_set_status',
   ])
   for (const tool of tools) {
@@ -441,6 +447,7 @@ test('the Host registers discoverable doc-review tools and a doc-review skill', 
   assert.ok(skill, 'doc-review skill registered')
   assert.match(skill.description, /doc_review_list/)
   assert.match(skill.content, /doc_review_get/)
+  assert.match(skill.content, /doc_review_create/)
   assert.deepEqual(skill.invocation, { modelInvocable: true, userInvocable: true })
 })
 
@@ -526,6 +533,125 @@ test('doc_review_get returns full anchor context and doc_review_set_status write
   assert.equal(result.previous, 'open')
   assert.equal(result.status, 'resolved')
   assert.ok(calls.some((call) => call.pathname === '/api/reviews/doc-a/notes/n-1/status' && call.method === 'POST'))
+})
+
+test('the Host text map mirrors article text, ignores wrappers/scripts and locates repeated quotes', () => {
+  const html = '<p>outside</p><article class="doc"><h1>Heading</h1><p>Hello &amp; <em>anchor</em> world.</p><script>ignored()</script><!-- hidden --><p>repeat word and repeat word.</p></article>'
+  const text = articleText(html)
+  assert.equal(text, 'HeadingHello & anchor world.repeat word and repeat word.')
+  assert.equal(articleText('<p>no article here</p>'), null)
+  assert.equal(articleText(REVIEW_PAGE), text.replace('Hello & anchor world.', 'Hello & anchor world.'))
+
+  const located = locateQuote(text, 'Hello & anchor world.')
+  assert.equal(located.ok, true)
+  assert.equal(located.start, 7)
+  assert.equal(located.match, 'exact')
+
+  const loose = locateQuote(text, 'Hello &  anchor\nworld.')
+  assert.equal(loose.ok, true)
+  assert.equal(loose.match, 'whitespace')
+  assert.equal(loose.quote, 'Hello & anchor world.')
+
+  const ambiguous = locateQuote(text, 'repeat word')
+  assert.equal(ambiguous.ok, false)
+  assert.match(ambiguous.error, /occurs 2 times/)
+  const second = locateQuote(text, 'repeat word', 2)
+  assert.equal(second.ok, true)
+  assert.equal(second.occurrence, 2)
+  assert.equal(second.start, text.lastIndexOf('repeat word'))
+})
+
+test('doc_review_read_document returns the annotated article text and paging metadata', async (t) => {
+  const { tools } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/repo' }],
+  })
+  installFetch(t, (pathname) => {
+    if (pathname === '/api/reviews') {
+      return { status: 200, body: { ok: true, docs: [{ slug: 'doc-a', title: 'Doc A', notes: 0, open: 0, url: '/review/doc-a' }] } }
+    }
+    if (pathname === '/review/doc-a') return { status: 200, text: REVIEW_PAGE }
+    if (pathname === '/api/reviews/doc-a') return { status: 200, body: { ok: true, meta: { path: 'docs/architecture/review/doc-a-review.html' } } }
+    return undefined
+  })
+
+  const tool = tools.find((entry) => entry.name === 'doc_review_read_document')
+  const value = await tool.execute({ doc: 'doc-a', limit: 12 })
+  const full = articleText(REVIEW_PAGE)
+  assert.equal(value.reviewable, true)
+  assert.equal(value.totalChars, full.length)
+  assert.equal(value.text, full.slice(0, 12))
+  assert.equal(value.returned, 12)
+  assert.equal(value.hasMore, true)
+  assert.equal(value.path, 'docs/architecture/review/doc-a-review.html')
+  assert.equal(value.standaloneUrl, 'http://a.test/review/doc-a')
+})
+
+test('doc_review_create computes an anchor from a quote and writes an open note without notifying', async (t) => {
+  const { tools } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/repo' }],
+  })
+  const textmap = articleText(REVIEW_PAGE)
+  let createdBody
+  installFetch(t, (pathname, init, body) => {
+    if (pathname === '/api/reviews') {
+      return { status: 200, body: { ok: true, docs: [{ slug: 'doc-a', title: 'Doc A', notes: 0, open: 0, url: '/review/doc-a' }] } }
+    }
+    if (pathname === '/review/doc-a') return { status: 200, text: REVIEW_PAGE }
+    if (pathname === '/api/reviews/doc-a/notes' && String(init.method).toUpperCase() === 'POST') {
+      createdBody = body
+      return {
+        status: 201,
+        body: { ok: true, note: { id: 'n-created', doc: 'doc-a', status: 'open', ...body, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }, notify: { attempted: false } },
+      }
+    }
+    return undefined
+  })
+
+  const tool = tools.find((entry) => entry.name === 'doc_review_create')
+  const value = await tool.execute({ doc: 'doc-a', quote: 'anchor world.', text: 'Please clarify this.' })
+  const start = textmap.indexOf('anchor world.')
+  assert.equal(value.id, 'n-created')
+  assert.equal(value.start, start)
+  assert.equal(value.end, start + 'anchor world.'.length)
+  assert.equal(value.status, 'open')
+  assert.equal(value.notified, false)
+  assert.equal(value.match, 'exact')
+  assert.equal(createdBody.quote, 'anchor world.')
+  assert.equal(createdBody.text, 'Please clarify this.')
+  assert.equal(createdBody.start, start)
+  assert.equal(createdBody.end, start + 'anchor world.'.length)
+  assert.equal(createdBody.prefix, textmap.slice(Math.max(0, start - 32), start))
+  assert.equal(createdBody.suffix, textmap.slice(start + 'anchor world.'.length, start + 'anchor world.'.length + 32))
+  assert.equal(createdBody.notify, false)
+
+  await assert.rejects(
+    tool.execute({ doc: 'doc-a', quote: 'repeat word', text: 'ambiguous' }),
+    /occurs 2 times/,
+  )
+  const second = await tool.execute({ doc: 'doc-a', quote: 'repeat word', text: 'second occurrence', occurrence: 2 })
+  assert.equal(second.start, textmap.lastIndexOf('repeat word'))
+  assert.equal(second.occurrence, 2)
+  assert.equal(second.occurrences, 2)
+})
+
+test('doc_review_delete deletes a located note through the review server', async (t) => {
+  const { tools } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/repo' }],
+  })
+  const calls = installFetch(t, (pathname, init) => {
+    if (pathname === '/api/reviews/inbox') {
+      return { status: 200, body: { ok: true, notes: [{ id: 'n-1', doc: 'doc-a', status: 'open', quote: 'q', text: 't' }] } }
+    }
+    if (pathname === '/api/reviews/doc-a/notes/n-1' && String(init.method).toUpperCase() === 'DELETE') {
+      return { status: 200, body: { ok: true } }
+    }
+    return undefined
+  })
+  const tool = tools.find((entry) => entry.name === 'doc_review_delete')
+  const value = await tool.execute({ noteId: 'n-1' })
+  assert.equal(value.deleted, true)
+  assert.equal(value.doc, 'doc-a')
+  assert.ok(calls.some((call) => call.method === 'DELETE' && call.pathname === '/api/reviews/doc-a/notes/n-1'))
 })
 
 test('the legacy notify route stays silent for a claimed UI note and follows up unclaimed notes', async () => {

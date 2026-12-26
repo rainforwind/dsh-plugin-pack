@@ -82,6 +82,12 @@ a{color:var(--accent);text-decoration:none}.top{display:flex;gap:12px;align-item
 <p class="todo" data-done="true"><span aria-hidden="true">☑</span> runtime skill <code>doc-review</code>（工具说明/工作流）</p>
 <p class="todo" data-done="true"><span aria-hidden="true">☑</span> followup 文案切换到工具，不再要求 CLI/shell</p>
 <p class="todo" data-done="true"><span aria-hidden="true">☑</span> 23 项 tests；live list/get/set_status 通过</p>
+<h2>追加：agent 自主 create / delete / read（2026-12-26）</h2>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>doc_review_read_document</code>：article text map / path / paging</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>doc_review_create</code>：quote → Host 算 start/end/prefix/suffix → open note；重复需 occurrence</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>doc_review_delete</code>：定位后 DELETE；正常处理用 set_status resolved</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 27 项 tests；live create → get → UI Jump → delete + 时间戳恢复</p>
+<p class="todo" data-done="false"><span aria-hidden="true">☐</span> 后续：list 按项目 scope 收紧；UI 上传/添加 review 文档</p>
 </article>
 <div class="foot">由 <code>TODO.md</code> 经 <code>tools/build_todo_review.py</code> 生成。notes: <code>docs/reviews/todo.json</code>；在 DSH「文档 Review → dsh-plugin-pack → 这个文档」里选中文字加批注。</div>
 </main>

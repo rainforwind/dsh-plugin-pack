@@ -74,3 +74,11 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] runtime skill `doc-review`（工具说明/工作流）
 - [x] followup 文案切换到工具，不再要求 CLI/shell
 - [x] 23 项 tests；live list/get/set_status 通过
+
+## 追加：agent 自主 create / delete / read（2026-12-26）
+
+- [x] `doc_review_read_document`：article text map / path / paging
+- [x] `doc_review_create`：quote → Host 算 start/end/prefix/suffix → open note；重复需 occurrence
+- [x] `doc_review_delete`：定位后 DELETE；正常处理用 set_status resolved
+- [x] 27 项 tests；live create → get → UI Jump → delete + 时间戳恢复
+- [ ] 后续：list 按项目 scope 收紧；UI 上传/添加 review 文档
