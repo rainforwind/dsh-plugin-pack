@@ -486,6 +486,65 @@ test('document preflight rejects non-reviewable HTML, invalid slugs and path esc
   assert.ok(JSON.parse(escape.body).errors.includes('invalid-slug'))
 })
 
+test('document management routes proxy rename/replace/delete and preflight replace mode', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'doc-review-manage-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(path.join(root, 'docs', 'architecture', 'review'), { recursive: true })
+  await writeFile(path.join(root, 'docs', 'architecture', 'review', 'doc-a-review.html'), REVIEW_PAGE)
+  const { route } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const updated = '<!doctype html><html><head><title>Updated Doc</title></head><body><article class="doc"><p>Updated text for replace.</p></article></body></html>'
+  const calls = installFetch(t, (pathname, init, body) => {
+    if (pathname === '/api/reviews/doc-a/rename') {
+      assert.deepEqual(body, { slug: 'doc-b' })
+      return { status: 200, body: { ok: true, oldSlug: 'doc-a', slug: 'doc-b', title: 'Doc A' } }
+    }
+    if (pathname === '/api/reviews/doc-a/replace') {
+      assert.equal(body.html, updated)
+      return { status: 200, body: { ok: true, slug: 'doc-a', title: 'Doc A', bytes: updated.length } }
+    }
+    if (pathname === '/api/reviews/doc-a' && String(init.method).toUpperCase() === 'DELETE') {
+      return { status: 200, body: { ok: true, slug: 'doc-a', notesDeleted: true } }
+    }
+    return undefined
+  })
+  const base = '/zyagent-doc-review/api/projects/zyagent/docs/'
+
+  const rename = await call(route, { method: 'POST', url: base + 'doc-a/_rename', body: { slug: 'doc-b' } })
+  assert.equal(rename.status, 200)
+  assert.equal(JSON.parse(rename.body).slug, 'doc-b')
+
+  const replacePreflight = await call(route, {
+    method: 'POST',
+    url: base + '_preflight',
+    body: { slug: 'doc-a', html: updated, replace: true },
+  })
+  const pre = JSON.parse(replacePreflight.body)
+  assert.equal(pre.valid, true)
+  assert.equal(pre.replacing, true)
+  assert.equal(pre.slugAvailable, false)
+
+  const replace = await call(route, { method: 'POST', url: base + 'doc-a/_replace', body: { html: updated } })
+  assert.equal(replace.status, 200)
+  assert.equal(JSON.parse(replace.body).slug, 'doc-a')
+
+  const removed = await call(route, { method: 'DELETE', url: base + 'doc-a' })
+  assert.equal(removed.status, 200)
+  assert.equal(JSON.parse(removed.body).notesDeleted, true)
+  assert.ok(calls.some((entry) => entry.method === 'DELETE' && entry.pathname === '/api/reviews/doc-a'))
+
+  const missing = await call(route, {
+    method: 'POST',
+    url: base + '_preflight',
+    body: { slug: 'not-a-doc', html: updated, replace: true },
+  })
+  assert.ok(JSON.parse(missing.body).errors.includes('doc-not-found'))
+  const badRename = await call(route, { method: 'POST', url: base + 'doc-a/_rename', body: { slug: '../bad' } })
+  assert.equal(badRename.status, 400)
+  assert.equal(JSON.parse(badRename.body).error, 'invalid-doc-slug')
+})
+
 test('the Host registers discoverable doc-review tools and a doc-review skill', () => {
   const { tools, skills } = makeHarness()
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [

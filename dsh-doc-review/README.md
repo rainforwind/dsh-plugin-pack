@@ -89,6 +89,9 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 | GET | `/projects/<pid>/docs/<slug>/document` | rendered fragment: scoped CSS + HTML + `reviewable` |
 | POST | `/projects/<pid>/docs/_preflight` | validate candidate `{slug, html}`: reviewable text, title, script/handler counts, slug availability; no write |
 | POST | `/projects/<pid>/docs/_add` | re-validate then write `<slug>-review.html` (≤2 MiB, `wx` no-overwrite, 409 on slug conflict) |
+| POST | `/projects/<pid>/docs/<slug>/_rename` | `{slug}`: rename the HTML and migrate notes JSON/dest slug; 409 on conflict |
+| POST | `/projects/<pid>/docs/<slug>/_replace` | preflight in replace mode then atomically replace the HTML; notes stay (anchors may become stale) |
+| DELETE | `/projects/<pid>/docs/<slug>` | delete the HTML and its notes JSON (server lock) |
 | POST | `/projects/<pid>/docs/<slug>/notes` | note fields + optional `sessionId`; saves and wakes that session |
 | POST | `/projects/<pid>/docs/<slug>/notes/<id>/status` | `{status:'open'|'resolved'}` |
 | DELETE | `/projects/<pid>/docs/<slug>/notes/<id>` | delete a note |
@@ -180,6 +183,30 @@ auto-selects the new document. Adding still requires:
 `_preflight` and `_add` are Host routes on the authenticated prefix. They write
 no notes JSON and only create the one new HTML file; they never overwrite an
 existing file.
+
+### Managing an existing document
+
+The Documents view has a **Manage document** dialog for the current slug:
+
+- **Rename** — enter a new slug. `_rename` proxies the review server's locked
+  `rename_document`: it moves `<old>-review.html` to `<new>-review.html`,
+  moves the notes JSON to `<new>.json` and updates its `doc` field. Existing
+  slug conflict → 409; after success `/projects` reloads and auto-selects the
+  new slug. The slug naming style is preserved (`foo.html` stays `foo.html`,
+  `foo-review.html` stays `-review.html`).
+- **Replace HTML** — choose/paste replacement HTML, run `Check replacement`
+  (`_preflight` with `replace:true`), then `Replace document`. The server
+  writes the same file via a temp file + replace. Notes JSON is preserved,
+  so old anchors may become stale (the UI has quote fallback/orphan handling).
+- **Delete document** — two-click confirm (button shows the slug + note
+  count). `DELETE` removes the HTML and its notes JSON under the server lock.
+  After deletion the Client reloads `/projects` and falls back to a remaining
+  document. This is irreversible; normal completion is `Resolve`, not delete.
+
+Both Host and server validate paths; the browser never edits repository files.
+The standalone review server exposes the same operations at
+`/api/reviews/<slug>/rename`, `/api/reviews/<slug>/replace` and
+`DELETE /api/reviews/<slug>`.
 
 ## Session context
 
@@ -285,7 +312,12 @@ project whose server is down only shows its own error card in the Review Center.
   with `notify:false`; delete sends DELETE; the `doc-review` skill registers
   with tool instructions. Add-document coverage: preflight counts/warnings,
   successful write to a temp repo root, slug conflict 409 and non-reviewable/
-  traversal rejection. Total: 29 tests.
+  traversal rejection. Document-management coverage: `_rename`/`_replace`/
+  `delete` proxy payloads, preflight replace mode, invalid slug and
+  doc-not-found. Total: 30 tests.
+- `python3 -m unittest discover -s tools/doc_review -p "test_server.py"` in
+  zyagent — 3 tests for server-side `rename_document` notes migration,
+  replace-preserving notes, slug conflict and delete removing notes.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -325,6 +357,14 @@ project whose server is down only shows its own error card in the Review Center.
   newly added document then supports selection → Add note → compose → save →
   delete. At 390, `innerWidth = clientWidth = scrollWidth = 390`; no horizontal
   overflow. Test files and notes were removed afterward.
+- Live Manage document (desktop 1454 and 390×844 through the same Tailscale
+  proxy): opened on a temp doc with 1 note → rename `manage-test-2026-12-27` to
+  `manage-test-renamed-2026-12-27` (new slug auto-selected, Notes 1 still
+  shown) → replace HTML (new title/body, Notes 1 still listed) → Delete
+  two-click confirm → back to 4 docs / ui-data-foundation with toast. The
+  390 run repeated rename → replace → delete for a `mobile-manage-test` doc;
+  the Manage sheet was 390×776 with `innerWidth = clientWidth = scrollWidth =
+  390`. All temporary HTML and notes JSON were removed.
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.

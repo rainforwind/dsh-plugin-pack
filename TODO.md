@@ -90,4 +90,12 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 保存后 `/projects` 刷新并自动选中新文档
 - [x] 29 tests；1454 + 390×844 via Tailscale 通过：File.text → preflight → add → 选区 → 批注 → 删除
 - [x] 测试临时 HTML/notes JSON 清理，UI 回 4 docs / ui-data-foundation
-- [ ] 后续：文档删除/重命名/overwrite、实体手机真机验证
+- [x] 2026-12-27：文档重命名 / 替换 HTML / 删除（server lock + Manage 弹层）；30 Node + 3 Python tests；1454 + 390/Tailscale live
+
+## 追加：文档管理（2026-12-27）
+
+- [x] server.py：rename_document（HTML+notes JSON 迁移，doc 字段更新）、replace_document（原子替换，notes 保留）、delete_document（同删 notes）
+- [x] Host：`_rename` / `_replace` / DELETE 路由 + replace preflight 模式
+- [x] Client：Manage document 弹层（Rename、Check replacement、Delete 二次确认），手机 bottom sheet
+- [x] 30 Node tests + 3 Python tests；1454 与 390×844 via Tailscale rename→replace→delete 通过
+- [ ] 后续：实体手机真机；undo/审计；旧 slug 外链重写

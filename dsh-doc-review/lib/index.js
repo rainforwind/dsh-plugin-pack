@@ -109,6 +109,7 @@ function reviewScriptCounts(html) {
 async function preflightReviewDocument(project, body) {
   const html = typeof body.html === 'string' ? body.html : ''
   const slug = typeof body.slug === 'string' ? body.slug.trim() : ''
+  const replacing = body.replace === true
   const errors = []
   const warnings = []
   const bytes = Buffer.byteLength(html, 'utf8')
@@ -133,7 +134,11 @@ async function preflightReviewDocument(project, body) {
   if (slug && isSlug(slug)) {
     const existing = await reviewDocSlugs(project)
     slugAvailable = !existing.includes(slug)
-    if (!slugAvailable) errors.push('slug-taken')
+    if (replacing) {
+      if (slugAvailable) errors.push('doc-not-found')
+    } else if (!slugAvailable) {
+      errors.push('slug-taken')
+    }
   }
   const counts = reviewScriptCounts(html)
   if (counts.scriptCount > 0) warnings.push('scripts-ignored')
@@ -142,6 +147,7 @@ async function preflightReviewDocument(project, body) {
   return {
     valid: errors.length === 0,
     slug,
+    replacing,
     title: prepared ? (prepared.title || slug) : slug,
     reviewable: !!(prepared && prepared.reviewable),
     textChars,
@@ -568,8 +574,72 @@ async function route(ctx, options, request, response) {
   const encodedSlug = encodeURIComponent(slug)
 
   if (docSegments.length === 1) {
+    if (method === 'DELETE') {
+      await proxyWrite(response, reviewServerUrl, '/api/reviews/' + encodedSlug, { method: 'DELETE' })
+      return
+    }
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     await proxyGet(response, reviewServerUrl, '/api/reviews/' + encodedSlug)
+    return
+  }
+
+  if (docSegments.length === 2 && docSegments[1] === '_rename') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    const nextSlug = typeof body.slug === 'string' ? body.slug.trim() : ''
+    if (!isSlug(nextSlug)) { sendJson(response, 400, { ok: false, error: 'invalid-doc-slug' }); return }
+    await proxyWrite(
+      response,
+      reviewServerUrl,
+      '/api/reviews/' + encodedSlug + '/rename',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: nextSlug }),
+      },
+    )
+    return
+  }
+
+  if (docSegments.length === 2 && docSegments[1] === '_replace') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request, REVIEW_DOC_BODY_LIMIT) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    try {
+      const preflight = await preflightReviewDocument(project, {
+        slug,
+        html: body.html,
+        replace: true,
+      })
+      if (!preflight.valid) {
+        sendJson(response, preflight.errors.includes('doc-not-found') ? 404 : 400, {
+          ok: false,
+          error: 'invalid-review-document',
+          detail: preflight.errors.join(', '),
+          ...preflight,
+        })
+        return
+      }
+      await proxyWrite(
+        response,
+        reviewServerUrl,
+        '/api/reviews/' + encodedSlug + '/replace',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ html: body.html }),
+        },
+      )
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: 'replace-document-failed', detail: String((error && error.message) || error) })
+    }
     return
   }
 

@@ -134,6 +134,34 @@ window.__ModuleLoader__.load({
       addWarn_scripts_ignored: '{count} script tag(s) will not run in DSH; interactions work only in standalone.',
       addWarn_inline_handlers_ignored: '{count} inline event handler(s) will be stripped.',
       addWarn_title_fallback: 'No <title>; the slug will be used as the title.',
+      manageDocument: 'Manage document',
+      manageTitle: 'Manage review document',
+      manageHint: 'Rename or delete this document, or replace its HTML. Changes apply to the project review folder and notes JSON.',
+      manageRenameTitle: 'Rename',
+      manageRenameLabel: 'New slug',
+      manageRenameHint: 'Renames the HTML file and migrates its notes JSON to the new slug.',
+      manageRenameAction: 'Rename document',
+      manageRenaming: 'Renaming…',
+      manageReplaceTitle: 'Replace HTML',
+      manageReplaceLabel: 'Replacement HTML',
+      manageReplaceFile: 'Replacement HTML file',
+      manageReplaceHint: 'Replaces the document HTML in place. Existing notes stay; anchors may become stale.',
+      manageReplaceCheck: 'Check replacement',
+      manageReplaceAction: 'Replace document',
+      manageReplacing: 'Replacing…',
+      manageDeleteTitle: 'Delete document',
+      manageDeleteWarn: 'Deletes the HTML and its notes JSON permanently. This cannot be undone.',
+      manageDeleteAction: 'Delete document',
+      manageDeleteConfirm: 'Delete “{slug}” and its {notes} note(s) permanently?',
+      manageDeleting: 'Deleting…',
+      manageRenamed: 'Document renamed: {from} → {to}',
+      manageReplaced: 'Document HTML replaced',
+      manageDeleted: 'Document deleted: {slug}',
+      manageRenameError: 'Could not rename: {error}',
+      manageReplaceError: 'Could not replace: {error}',
+      manageDeleteError: 'Could not delete: {error}',
+      managePreflightReady: 'Ready to replace — “{title}”, {chars} characters of article text.',
+      addIssue_doc_not_found: 'This document no longer exists in the project.',
       refresh: 'Refresh',
       loading: 'Loading…',
       loadingDoc: 'Loading document…',
@@ -275,6 +303,34 @@ window.__ModuleLoader__.load({
       addWarn_scripts_ignored: '{count} 个脚本不会在 DSH 运行；交互只在 standalone 生效。',
       addWarn_inline_handlers_ignored: '{count} 个内联事件会被剥离。',
       addWarn_title_fallback: '没有 <title>，将用 slug 作为标题。',
+      manageDocument: '管理文档',
+      manageTitle: '管理 review 文档',
+      manageHint: '重命名或删除当前文档，或替换它的 HTML。改动作用于项目 review 目录和 notes JSON。',
+      manageRenameTitle: '重命名',
+      manageRenameLabel: '新的 slug',
+      manageRenameHint: '重命名 HTML 文件，并把 notes JSON 一起迁移到新 slug。',
+      manageRenameAction: '重命名文档',
+      manageRenaming: '重命名中…',
+      manageReplaceTitle: '替换 HTML',
+      manageReplaceLabel: '新的 HTML',
+      manageReplaceFile: '替换用 HTML 文件',
+      manageReplaceHint: '原地替换文档 HTML；已有 notes 保留，但锚点可能变旧。',
+      manageReplaceCheck: '检查替换内容',
+      manageReplaceAction: '替换文档',
+      manageReplacing: '替换中…',
+      manageDeleteTitle: '删除文档',
+      manageDeleteWarn: '永久删除 HTML 和它的 notes JSON，无法撤销。',
+      manageDeleteAction: '删除文档',
+      manageDeleteConfirm: '永久删除 “{slug}” 及 {notes} 条批注？',
+      manageDeleting: '删除中…',
+      manageRenamed: '已重命名文档：{from} → {to}',
+      manageReplaced: '已替换文档 HTML',
+      manageDeleted: '已删除文档：{slug}',
+      manageRenameError: '重命名失败：{error}',
+      manageReplaceError: '替换失败：{error}',
+      manageDeleteError: '删除失败：{error}',
+      managePreflightReady: '可以替换 — “{title}”，正文 {chars} 字。',
+      addIssue_doc_not_found: '项目里已经没有这个文档。',
       refresh: '刷新',
       loading: '加载中…',
       loadingDoc: '加载文档…',
@@ -803,6 +859,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-adddoc-list{margin:0;padding-left:1.25em}
 .zyr-adddoc-list li{overflow-wrap:anywhere}
 .zyr-adddoc-input:focus-visible,.zyr-adddoc-file:focus-visible,.zyr-adddoc-html:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.zyr-manage-section{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l1)}
+.zyr-manage-section:first-of-type{padding-top:0;border-top:0}
+.zyr-manage-title{margin:0;font-size:13px;line-height:1.4;font-weight:600}
+.zyr-manage-actions{display:flex;flex-wrap:wrap;gap:8px}
+.zyr-manage-armed{white-space:normal;height:auto;min-height:32px;padding:6px 12px;text-align:left;line-height:1.45}
 @container (max-width:1080px){
   .zyr-modal-backdrop{align-items:flex-end;padding:0}
   .zyr-modal{width:100%;max-height:92vh;max-height:92dvh;border-radius:16px 16px 0 0;border-bottom:0}
@@ -962,6 +1023,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [addDocPhase, setAddDocPhase] = useState('idle')
       const [addDocError, setAddDocError] = useState('')
       const [addDocPreflight, setAddDocPreflight] = useState(null)
+      const [manageOpen, setManageOpen] = useState(false)
+      const [manageRenameSlug, setManageRenameSlug] = useState('')
+      const [manageHtml, setManageHtml] = useState('')
+      const [manageFileName, setManageFileName] = useState('')
+      const [managePhase, setManagePhase] = useState('idle')
+      const [manageError, setManageError] = useState('')
+      const [managePreflight, setManagePreflight] = useState(null)
+      const [manageDeleteArmed, setManageDeleteArmed] = useState(false)
 
       const activeProject = projects.find((project) => project.id === projectId) || null
       const docs = activeProject && Array.isArray(activeProject.docs) ? activeProject.docs : []
@@ -1208,6 +1277,8 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           if (event.key !== 'Escape') return
           if (addDocOpen) {
             if (addDocPhase !== 'checking' && addDocPhase !== 'saving') closeAddDocument()
+          } else if (manageOpen) {
+            if (managePhase === 'idle') closeManageDocument()
           } else if (notifyOpen) {
             setNotifyOpen(false)
           } else if (compose) {
@@ -1222,7 +1293,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-      }, [addDocOpen, addDocPhase, notifyOpen, compose, selection, showNotes])
+      }, [addDocOpen, addDocPhase, manageOpen, managePhase, notifyOpen, compose, selection, showNotes])
 
       useEffect(() => {
         if (!notifyOpen || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
@@ -1469,6 +1540,162 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         } catch (error) {
           setAddDocPhase('idle')
           setAddDocError(t('addDocFailed', { error: errorMessage(error) }))
+        }
+      }
+
+      function openManageDocument() {
+        if (!slug) return
+        setManageOpen(true)
+        setManageRenameSlug(slug)
+        setManageHtml('')
+        setManageFileName('')
+        setManagePhase('idle')
+        setManageError('')
+        setManagePreflight(null)
+        setManageDeleteArmed(false)
+      }
+
+      function closeManageDocument() {
+        if (managePhase !== 'idle') return
+        setManageOpen(false)
+        setManageError('')
+        setManagePreflight(null)
+        setManageDeleteArmed(false)
+      }
+
+      function resetManageCheck() {
+        setManagePreflight(null)
+        setManageError('')
+        setManageDeleteArmed(false)
+        if (managePhase !== 'idle') setManagePhase('idle')
+      }
+
+      async function loadManageFile(event) {
+        const file = event.target.files && event.target.files[0]
+        if (!file) return
+        if (file.size > 2 * 1024 * 1024) {
+          setManageError(t('addDocTooLarge'))
+          return
+        }
+        try {
+          const text = await file.text()
+          setManageHtml(text)
+          setManageFileName(file.name)
+          resetManageCheck()
+        } catch (error) {
+          setManageError(t('addDocFileReadFailed', { error: errorMessage(error) }))
+        }
+      }
+
+      async function preflightManageReplace() {
+        if (!projectId || !slug) return
+        setManagePhase('checking')
+        setManageError('')
+        try {
+          const result = await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/docs/_preflight',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slug, html: manageHtml, replace: true }),
+            },
+          )
+          setManagePreflight(result)
+          setManagePhase('idle')
+        } catch (error) {
+          setManagePhase('idle')
+          setManageError(t('addDocPreflightFailed', { error: errorMessage(error) }))
+        }
+      }
+
+      async function renameManagedDocument() {
+        if (managePhase !== 'idle' || !slug) return
+        const nextSlug = manageRenameSlug.trim()
+        if (!nextSlug || nextSlug === slug) return
+        setManagePhase('renaming')
+        setManageError('')
+        const previousSlug = slug
+        try {
+          const result = await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(previousSlug) + '/_rename',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slug: nextSlug }),
+            },
+          )
+          const newSlug = result.slug || nextSlug
+          pendingAddedDocRef.current = { projectId, slug: newSlug }
+          setManageOpen(false)
+          setManagePhase('idle')
+          setManageError('')
+          setManagePreflight(null)
+          setManageHtml('')
+          setManageFileName('')
+          setManageDeleteArmed(false)
+          setNotice({ kind: 'ok', text: t('manageRenamed', { from: previousSlug, to: newSlug }) })
+          setProjectsEpoch((value) => value + 1)
+        } catch (error) {
+          setManagePhase('idle')
+          setManageError(t('manageRenameError', { error: errorMessage(error) }))
+        }
+      }
+
+      async function replaceManagedDocument() {
+        if (managePhase !== 'idle' || !managePreflight || managePreflight.valid !== true) return
+        setManagePhase('replacing')
+        setManageError('')
+        try {
+          await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug) + '/_replace',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ html: manageHtml }),
+            },
+          )
+          setManageOpen(false)
+          setManagePhase('idle')
+          setManageError('')
+          setManagePreflight(null)
+          setManageHtml('')
+          setManageFileName('')
+          setManageDeleteArmed(false)
+          setNotice({ kind: 'ok', text: t('manageReplaced') })
+          setProjectsEpoch((value) => value + 1)
+          setDocsEpoch((value) => value + 1)
+          setReviewEpoch((value) => value + 1)
+        } catch (error) {
+          setManagePhase('idle')
+          setManageError(t('manageReplaceError', { error: errorMessage(error) }))
+        }
+      }
+
+      async function deleteManagedDocument() {
+        if (managePhase !== 'idle' || !slug) return
+        if (!manageDeleteArmed) {
+          setManageDeleteArmed(true)
+          return
+        }
+        setManagePhase('deleting')
+        setManageError('')
+        try {
+          await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug),
+            { method: 'DELETE' },
+          )
+          setManageOpen(false)
+          setManagePhase('idle')
+          setManageError('')
+          setManagePreflight(null)
+          setManageHtml('')
+          setManageFileName('')
+          setManageDeleteArmed(false)
+          setNotice({ kind: 'ok', text: t('manageDeleted', { slug }) })
+          setProjectsEpoch((value) => value + 1)
+        } catch (error) {
+          setManagePhase('idle')
+          setManageError(t('manageDeleteError', { error: errorMessage(error) }))
         }
       }
 
@@ -2089,9 +2316,12 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 
       const addDocIssues = addDocPreflight && Array.isArray(addDocPreflight.errors) ? addDocPreflight.errors : []
       const addDocWarnings = addDocPreflight && Array.isArray(addDocPreflight.warnings) ? addDocPreflight.warnings : []
+      const manageIssues = managePreflight && Array.isArray(managePreflight.errors) ? managePreflight.errors : []
+      const manageWarnings = managePreflight && Array.isArray(managePreflight.warnings) ? managePreflight.warnings : []
+      const manageBusy = managePhase !== 'idle'
       const addIssueText = (code) => t('addIssue_' + String(code).replace(/-/g, '_'))
-      const addWarningText = (code) => t('addWarn_' + String(code).replace(/-/g, '_'), {
-        count: code === 'scripts-ignored' ? addDocPreflight.scriptCount : addDocPreflight.inlineHandlerCount,
+      const addWarningText = (preflight, code) => t('addWarn_' + String(code).replace(/-/g, '_'), {
+        count: code === 'scripts-ignored' ? preflight.scriptCount : preflight.inlineHandlerCount,
       })
       const addDocDialog = addDocOpen ? h('div', {
         className: 'zyr-modal-backdrop',
@@ -2188,7 +2418,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 ? h('div', null,
                   h('strong', null, t('addDocWarnings')),
                   h('ul', { className: 'zyr-adddoc-list' },
-                    addDocWarnings.map((code) => h('li', { key: code }, addWarningText(code)))),
+                    addDocWarnings.map((code) => h('li', { key: code }, addWarningText(addDocPreflight, code)))),
                 )
                 : null,
               h('p', { className: 'zyr-adddoc-small' }, t('addDocCounts', {
@@ -2218,6 +2448,156 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 || !addDocPreflight || addDocPreflight.valid !== true,
               onClick: confirmAddDocument,
             }, addDocPhase === 'saving' ? t('addDocSaving') : t('addDocSave')),
+          ),
+        ),
+      ) : null
+
+      const manageDialog = manageOpen ? h('div', {
+        className: 'zyr-modal-backdrop',
+        onClick: (event) => { if (event.target === event.currentTarget) closeManageDocument() },
+      },
+        h('div', {
+          className: 'zyr-modal',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('manageTitle'),
+          'aria-busy': manageBusy ? 'true' : 'false',
+        },
+          h('div', { className: 'zyr-modal-head' },
+            h('div', null,
+              h('h2', { className: 'zyr-modal-title' }, t('manageTitle')),
+              h('p', { className: 'zyr-adddoc-hint' }, t('manageHint')),
+              h('p', { className: 'zyr-adddoc-small' }, slug),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'zyr-iconbtn',
+              'aria-label': t('close'),
+              title: t('close'),
+              disabled: manageBusy,
+              onClick: closeManageDocument,
+            }, '×'),
+          ),
+          h('div', { className: 'zyr-modal-body' },
+            manageError ? h('div', { className: 'zyr-error', role: 'alert' }, manageError) : null,
+            h('div', { className: 'zyr-manage-section' },
+              h('h3', { className: 'zyr-manage-title' }, t('manageRenameTitle')),
+              h('label', { className: 'zyr-adddoc-field' },
+                h('span', { className: 'zyr-adddoc-label' }, t('manageRenameLabel')),
+                h('input', {
+                  type: 'text',
+                  className: 'zyr-adddoc-input',
+                  value: manageRenameSlug,
+                  disabled: manageBusy,
+                  autoCapitalize: 'none',
+                  spellCheck: false,
+                  onChange: (event) => {
+                    setManageRenameSlug(event.target.value)
+                    setManageDeleteArmed(false)
+                  },
+                }),
+              ),
+              h('p', { className: 'zyr-adddoc-small' }, t('manageRenameHint')),
+              h('div', { className: 'zyr-manage-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-outline',
+                  disabled: manageBusy || !manageRenameSlug.trim() || manageRenameSlug.trim() === slug,
+                  onClick: renameManagedDocument,
+                }, managePhase === 'renaming' ? t('manageRenaming') : t('manageRenameAction')),
+              ),
+            ),
+            h('div', { className: 'zyr-manage-section' },
+              h('h3', { className: 'zyr-manage-title' }, t('manageReplaceTitle')),
+              h('label', { className: 'zyr-adddoc-field' },
+                h('span', { className: 'zyr-adddoc-label' }, t('manageReplaceFile')),
+                h('input', {
+                  type: 'file',
+                  className: 'zyr-adddoc-file',
+                  accept: '.html,.htm,text/html',
+                  disabled: manageBusy,
+                  onChange: loadManageFile,
+                }),
+              ),
+              manageFileName ? h('p', { className: 'zyr-adddoc-small' }, t('addDocLoaded', { name: manageFileName })) : null,
+              h('label', { className: 'zyr-adddoc-field' },
+                h('span', { className: 'zyr-adddoc-label' }, t('manageReplaceLabel')),
+                h('textarea', {
+                  className: 'zyr-textarea zyr-adddoc-html',
+                  value: manageHtml,
+                  disabled: manageBusy,
+                  placeholder: t('addDocHtmlPlaceholder'),
+                  spellCheck: false,
+                  onChange: (event) => { setManageHtml(event.target.value); resetManageCheck() },
+                }),
+              ),
+              h('p', { className: 'zyr-adddoc-small' }, t('manageReplaceHint')),
+              managePreflight ? h('div', {
+                className: 'zyr-adddoc-preflight',
+                'data-valid': managePreflight.valid === true ? 'true' : 'false',
+              },
+                h('strong', null, t('addDocPreflightTitle')),
+                managePreflight.valid === true
+                  ? h('div', { className: 'zyr-adddoc-ok' }, t('managePreflightReady', {
+                    title: managePreflight.title,
+                    chars: managePreflight.textChars,
+                  }))
+                  : h('div', { className: 'zyr-error' }, t('addDocFixFirst')),
+                manageIssues.length > 0
+                  ? h('ul', { className: 'zyr-adddoc-list' },
+                    manageIssues.map((code) => h('li', { key: code }, addIssueText(code))))
+                  : null,
+                manageWarnings.length > 0
+                  ? h('div', null,
+                    h('strong', null, t('addDocWarnings')),
+                    h('ul', { className: 'zyr-adddoc-list' },
+                      manageWarnings.map((code) => h('li', { key: code }, addWarningText(managePreflight, code)))),
+                  )
+                  : null,
+                h('p', { className: 'zyr-adddoc-small' }, t('addDocCounts', {
+                  scripts: managePreflight.scriptCount,
+                  handlers: managePreflight.inlineHandlerCount,
+                })),
+              ) : null,
+              h('div', { className: 'zyr-manage-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-outline',
+                  disabled: manageBusy || !manageHtml.trim(),
+                  onClick: preflightManageReplace,
+                }, managePhase === 'checking' ? t('addDocChecking') : t('manageReplaceCheck')),
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-primary',
+                  disabled: manageBusy || !managePreflight || managePreflight.valid !== true,
+                  onClick: replaceManagedDocument,
+                }, managePhase === 'replacing' ? t('manageReplacing') : t('manageReplaceAction')),
+              ),
+            ),
+            h('div', { className: 'zyr-manage-section' },
+              h('h3', { className: 'zyr-manage-title' }, t('manageDeleteTitle')),
+              h('p', { className: 'zyr-adddoc-small' }, t('manageDeleteWarn')),
+              h('div', { className: 'zyr-manage-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-danger zyr-btn-outline' + (manageDeleteArmed ? ' zyr-manage-armed' : ''),
+                  disabled: manageBusy,
+                  onClick: deleteManagedDocument,
+                }, managePhase === 'deleting'
+                  ? t('manageDeleting')
+                  : manageDeleteArmed
+                    ? t('manageDeleteConfirm', { slug, notes: notes.length })
+                    : t('manageDeleteAction')),
+              ),
+            ),
+          ),
+          h('div', { className: 'zyr-modal-foot' },
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              disabled: manageBusy,
+              onClick: closeManageDocument,
+            }, t('cancel')),
           ),
         ),
       ) : null
@@ -2370,6 +2750,12 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 disabled: projectsLoading || projects.length === 0,
                 onClick: openAddDocument,
               }, t('addDocument')) : null,
+              view === 'docs' ? h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-outline',
+                disabled: !slug || docsLoading,
+                onClick: openManageDocument,
+              }, t('manageDocument')) : null,
               h('button', {
                 type: 'button',
                 className: 'zyr-btn zyr-btn-outline',
@@ -2381,6 +2767,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         ),
         shownState,
         addDocDialog,
+        manageDialog,
         notice
           ? h('div', { className: 'zyr-toast', 'data-kind': notice.kind || 'neutral', role: 'status' }, notice.text)
           : null,
