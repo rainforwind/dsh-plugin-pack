@@ -90,9 +90,22 @@ The Client reads the session shown in the main view from the standard
 Object.values(state.byId).find(row => (row.retainedBy.mainView ?? 0) > 0)?.id
 ```
 
-It does not use `DOC_REVIEW_SESSION_ID` or any fixed environment target. The
-header shows which session (by title) would be notified, or `无当前会话 · 仅保存`
-when none is selected.
+It does not use `DOC_REVIEW_SESSION_ID` or any fixed environment target.
+The header **Notify** select says where a saved note will wake:
+
+- `Auto — <title>` (default) follows that current main-view session; with no
+  current session it reads `Auto — no current session`.
+- any other non-blank, non-subagent session (ordered current first, then most
+  recently updated) can be chosen explicitly;
+- `Do not notify (save only)` sends no session id; the note still saves and
+  the toast says notifications are off for this project.
+
+The choice is remembered per project in
+`localStorage['zyagent.docReview.notifyByProject']` (absent = Auto). Choosing
+Auto again removes the override. On save, the Host receives the explicit
+`sessionId` for Auto/an explicit target, so the `Notified current session` /
+`Not notified` badge and toast describe the effective target rather than a
+global fixed session.
 
 ## Document rendering
 

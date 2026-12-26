@@ -27,6 +27,8 @@ window.__ModuleLoader__.load({
     const LS_SLUG = 'zyagent.docReview.slug'
     const LS_PROJECT = 'zyagent.docReview.project'
     const LS_SLUGS = 'zyagent.docReview.slugsByProject'
+    const LS_NOTIFY_TARGETS = 'zyagent.docReview.notifyByProject'
+    const NOTIFY_NONE = '__none__'
     const DOC_SCOPE = 'zyr-doc-scope'
     const POLL_MS = 4000
 
@@ -35,9 +37,18 @@ window.__ModuleLoader__.load({
     const en = {
       nav: 'Document review',
       title: 'Document review',
-      subtitle: 'Select text to add an anchored note. Saving one wakes the session selected in the main view.',
+      subtitle: 'Select text to add an anchored note. Saving one wakes the session chosen under Notify.',
       projectSelect: 'Project',
       docSelect: 'Document',
+      notifyLabel: 'Notify',
+      notifyAuto: 'Auto — {title}',
+      notifyAutoNone: 'Auto — no current session',
+      notifyNone: 'Do not notify (save only)',
+      notifyHint: 'Choose which DSH session a saved note wakes. Auto follows the current main view session.',
+      notifyRunning: 'running',
+      notifyCurrent: 'current main view',
+      notifyUnavailable: 'unavailable session',
+      savedNoNotify: 'Note saved — notifications off for this project',
       allProjects: 'All projects',
       projects: 'Projects',
       projectsHint: 'Pick a project, then a document. Each project remembers its last document.',
@@ -101,9 +112,18 @@ window.__ModuleLoader__.load({
     const zh = {
       nav: '文档 Review',
       title: '文档 Review',
-      subtitle: '在正文中选中文字添加锚定批注；保存批注会唤醒打开本面板前主视图选中的会话。',
+      subtitle: '在正文中选中文字添加锚定批注；保存批注会唤醒「通知」中选择的会话。',
       projectSelect: '项目',
       docSelect: '文档',
+      notifyLabel: '通知',
+      notifyAuto: '自动：{title}',
+      notifyAutoNone: '自动：当前无会话',
+      notifyNone: '不通知（仅保存）',
+      notifyHint: '选择保存批注时要唤醒的 DSH 会话；「自动」跟随当前主视图会话。',
+      notifyRunning: '运行中',
+      notifyCurrent: '当前主视图',
+      notifyUnavailable: '会话已不可用',
+      savedNoNotify: '已保存批注，此项目已关闭通知（仅保存）',
       allProjects: '所有项目',
       projects: '项目',
       projectsHint: '先选项目，再选文档；每个项目会记住上次看的文档。',
@@ -322,6 +342,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-field{display:flex;align-items:center;gap:8px;min-width:0}
 .zyr-field-label{font-size:12px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .zyr-select{height:32px;max-width:min(360px,58vw);min-width:0;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
+.zyr-notify-select{max-width:min(280px,58vw)}
 .zyr-session{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:300px;padding:5px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zyr-session-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary)}
 .zyr-session[data-off="true"] .zyr-session-dot{background:var(--dsw-alias-state-idle-primary)}
@@ -503,6 +524,20 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         const row = state.byId[currentSessionId]
         return row ? (row.displayTitle || row.title || currentSessionId) : currentSessionId
       })
+      const sessionRows = props.useSessions((state) => {
+        if (!state || !state.byId) return []
+        return Object.values(state.byId)
+          .filter((row) => row && row.id && !row.blank && row.origin !== 'subagent')
+          .map((row) => ({
+            id: row.id,
+            title: row.displayTitle || row.title || row.id,
+            updatedAt: row.updatedAt || 0,
+            running: !!row.running,
+            current: row.id === currentSessionId,
+          }))
+          .sort((left, right) => Number(right.current) - Number(left.current)
+            || (right.updatedAt || 0) - (left.updatedAt || 0))
+      })
 
       const [projects, setProjects] = useState([])
       const [projectsLoading, setProjectsLoading] = useState(true)
@@ -512,6 +547,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         try { return localStorage.getItem(LS_PROJECT) || '' } catch { return '' }
       })
       const [showCenter, setShowCenter] = useState(false)
+      const [notifyTarget, setNotifyTarget] = useState('')
       const [docsEpoch, setDocsEpoch] = useState(0)
       const [slug, setSlug] = useState(() => {
         try { return localStorage.getItem(LS_SLUG) || '' } catch { return '' }
@@ -536,6 +572,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const docs = activeProject && Array.isArray(activeProject.docs) ? activeProject.docs : []
       const docsLoading = projectsLoading
       const docsError = projectsError || (activeProject && activeProject.error) || ''
+      const selectedNotifyRow = sessionRows.find((row) => row.id === notifyTarget) || null
+      const notifyTargetMissing = notifyTarget !== '' && notifyTarget !== NOTIFY_NONE && !selectedNotifyRow
+      const effectiveNotifySessionId = notifyTarget === NOTIFY_NONE
+        ? null
+        : (notifyTarget || currentSessionId)
+      const effectiveNotifyTitle = notifyTarget === NOTIFY_NONE
+        ? ''
+        : (notifyTarget ? (selectedNotifyRow ? selectedNotifyRow.title : notifyTarget) : currentSessionTitle)
 
       const scopeRef = useRef(null)
       const captureTimer = useRef(0)
@@ -566,6 +610,16 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       useEffect(() => {
         if (!projectId) return
         try { localStorage.setItem(LS_PROJECT, projectId) } catch { /* private mode */ }
+      }, [projectId])
+
+      useEffect(() => {
+        if (!projectId) { setNotifyTarget(''); return }
+        let stored = ''
+        try {
+          const map = JSON.parse(localStorage.getItem(LS_NOTIFY_TARGETS) || '{}')
+          if (map && typeof map === 'object' && typeof map[projectId] === 'string') stored = map[projectId]
+        } catch { /* private mode / malformed map */ }
+        setNotifyTarget(stored)
       }, [projectId])
 
       useEffect(() => {
@@ -694,6 +748,18 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setShowNotes(false)
       }
 
+      function chooseNotifyTarget(value) {
+        setNotifyTarget(value)
+        if (!projectId) return
+        try {
+          let map = JSON.parse(localStorage.getItem(LS_NOTIFY_TARGETS) || '{}')
+          if (!map || typeof map !== 'object' || Array.isArray(map)) map = {}
+          if (value) map[projectId] = value
+          else delete map[projectId]
+          localStorage.setItem(LS_NOTIFY_TARGETS, JSON.stringify(map))
+        } catch { /* private mode / malformed map */ }
+      }
+
       function chooseProject(value) {
         if (!value) return
         clearTimeout(captureTimer.current)
@@ -807,7 +873,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             suffix: compose.suffix,
             text,
           }
-          if (currentSessionId) body.sessionId = currentSessionId
+          if (effectiveNotifySessionId) body.sessionId = effectiveNotifySessionId
           const data = await requestJson('/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug) + '/notes', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -825,9 +891,12 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           } catch { /* ignore */ }
           const notification = data && data.notify
           if (!notification || !notification.attempted) {
-            setNotice({ kind: 'neutral', text: t('savedNoSession') })
+            setNotice({
+              kind: 'neutral',
+              text: t(notifyTarget === NOTIFY_NONE ? 'savedNoNotify' : 'savedNoSession'),
+            })
           } else if (notification.ok) {
-            setNotice({ kind: 'ok', text: t('savedNotified', { title: currentSessionTitle || currentSessionId || '' }) })
+            setNotice({ kind: 'ok', text: t('savedNotified', { title: effectiveNotifyTitle || effectiveNotifySessionId || '' }) })
           } else if (notification.reason === 'session-not-live') {
             setNotice({ kind: 'neutral', text: t('savedNotLive') })
           } else {
@@ -1209,18 +1278,28 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   : docs.map((row) => h('option', { key: row.slug, value: row.slug },
                     (row.title || row.slug) + ' · ' + row.slug))),
               ),
-              h('span', {
-                className: 'zyr-session',
-                'data-off': currentSessionId ? 'false' : 'true',
-                title: currentSessionId
-                  ? t('sessionOnTitle') + (currentSessionId ? ' (' + currentSessionId + ')' : '')
-                  : t('sessionOffTitle'),
-              },
-                h('span', { className: 'zyr-session-dot', 'aria-hidden': true }),
-                h('span', { className: 'zyr-session-label' },
-                  currentSessionId
-                    ? t('sessionOn', { title: currentSessionTitle || currentSessionId })
-                    : t('sessionOff')),
+              h('label', { className: 'zyr-field' },
+                h('span', { className: 'zyr-field-label' }, t('notifyLabel')),
+                h('select', {
+                  className: 'zyr-select zyr-notify-select',
+                  value: notifyTarget,
+                  'aria-label': t('notifyLabel'),
+                  title: t('notifyHint'),
+                  onChange: (event) => chooseNotifyTarget(event.target.value),
+                },
+                  h('option', { value: '' },
+                    currentSessionId
+                      ? t('notifyAuto', { title: currentSessionTitle || currentSessionId })
+                      : t('notifyAutoNone')),
+                  h('option', { value: NOTIFY_NONE }, t('notifyNone')),
+                  notifyTargetMissing
+                    ? h('option', { value: notifyTarget }, t('notifyUnavailable') + ' · ' + notifyTarget)
+                    : null,
+                  sessionRows.map((row) => h('option', { key: row.id, value: row.id },
+                    row.title
+                      + (row.running ? ' · ' + t('notifyRunning') : '')
+                      + (row.current ? ' · ' + t('notifyCurrent') : ''))),
+                ),
               ),
               h('button', {
                 type: 'button',
