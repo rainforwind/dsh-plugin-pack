@@ -19,7 +19,7 @@ import {
   prepareDocument,
 } from './model.js'
 
-export const name = 'zyagent-doc-review'
+export const name = 'dsh-doc-review'
 
 const API_PREFIX = '/zyagent-doc-review/api'
 const DEFAULT_REVIEW_SERVER_URL = 'http://100.64.0.1:12627'
@@ -341,7 +341,7 @@ async function route(ctx, options, request, response) {
 export function apply(ctx, config = {}) {
   const webServer = ctx.get('webServer')
   if (!webServer || typeof webServer.register !== 'function') {
-    console.warn('[zyagent-doc-review] webServer.register unavailable; no review API registered')
+    console.warn('[dsh-doc-review] webServer.register unavailable; no review API registered')
     return
   }
   const reviewServerUrl = normalizeBaseUrl(config)
@@ -357,10 +357,10 @@ export function apply(ctx, config = {}) {
     path: API_PREFIX,
     auth: 'required',
     handler: (request, response) => route(ctx, { reviewServerUrl, repoRoot }, request, response).catch((error) => {
-      console.warn('[zyagent-doc-review] API handler failed:', error)
+      console.warn('[dsh-doc-review] API handler failed:', error)
       sendJson(response, 500, { ok: false, error: 'internal-error' })
     }),
-  }), 'zyagent-doc-review: authenticated review API')
+  }), 'dsh-doc-review: authenticated review API')
 
-  console.log(`[zyagent-doc-review] UI API ready at ${API_PREFIX} -> ${reviewServerUrl}`)
+  console.log(`[dsh-doc-review] UI API ready at ${API_PREFIX} -> ${reviewServerUrl}`)
 }

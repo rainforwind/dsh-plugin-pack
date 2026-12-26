@@ -3,8 +3,8 @@
 # standalone review server over an authenticated same-origin route.
 # `config` is optional: omitting it uses the defaults below.
 - insert:
-    - id: zyagent-doc-review
-      name: 'zyagent-doc-review'
+    - id: dsh-doc-review
+      name: 'dsh-doc-review'
       config:
         reviewServerUrl: http://100.64.0.1:12627
         repoRoot: /Users/zhou/workspace/zyagent

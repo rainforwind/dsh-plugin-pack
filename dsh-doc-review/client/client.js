@@ -10,7 +10,7 @@
 // docs/reviews/*.json directly. The session shown in the main view is read
 // from the Session list (`retainedBy.mainView`), not from fixed env vars.
 window.__ModuleLoader__.load({
-  id: 'zyagent-doc-review',
+  id: 'dsh-doc-review',
   factory(require) {
     var module = { exports: {} }
     var exports = module.exports
@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef, useMemo } = React
 
     const NS = 'doc-review'
-    const name = 'zyagent-doc-review-client'
+    const name = 'dsh-doc-review-client'
     const inject = ['slots', 'locale']
 
     const LS_SLUG = 'zyagent.docReview.slug'
@@ -1059,16 +1059,16 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
     function apply(ctx) {
       const slots = ctx.get('slots')
       if (!slots || typeof slots.inject !== 'function') {
-        console.warn('[zyagent-doc-review] slots unavailable; no review UI')
+        console.warn('[dsh-doc-review] slots unavailable; no review UI')
         return
       }
 
       const locale = ctx.get('locale') || ctx.locale
       if (locale && typeof locale.register === 'function') {
         try {
-          ctx.effect(() => locale.register(NS, { zh, en }), 'zyagent-doc-review: locale dictionaries')
+          ctx.effect(() => locale.register(NS, { zh, en }), 'dsh-doc-review: locale dictionaries')
         } catch (error) {
-          console.warn('[zyagent-doc-review] locale registration failed:', String(error))
+          console.warn('[dsh-doc-review] locale registration failed:', String(error))
         }
       }
       if (locale && typeof locale.bind === 'function') {
@@ -1082,7 +1082,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           locale: NS,
         }, ReviewPage))
       } catch (error) {
-        console.warn('[zyagent-doc-review] main panel unavailable:', String(error))
+        console.warn('[dsh-doc-review] main panel unavailable:', String(error))
       }
 
       try {
@@ -1094,10 +1094,10 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           locale: NS,
         }, SidebarIcon))
       } catch (error) {
-        console.warn('[zyagent-doc-review] sidebar entry unavailable:', String(error))
+        console.warn('[dsh-doc-review] sidebar entry unavailable:', String(error))
       }
 
-      console.log('[zyagent-doc-review] Client plugin initialized')
+      console.log('[dsh-doc-review] Client plugin initialized')
     }
 
     exports.apply = apply

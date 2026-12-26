@@ -1,4 +1,4 @@
-# zyagent-doc-review
+# dsh-doc-review
 
 DSH WebUI entry for the zyagent rich-document review system.
 
@@ -25,7 +25,7 @@ DSH WebUI (Client)
   fetch /zyagent-doc-review/api/...            (same-origin, auth: required)
         │
         ▼
-zyagent-doc-review Host plugin (this bundle)
+dsh-doc-review Host plugin (this bundle)
   ├─ GET  docs / review / document             → standalone review server HTTP API
   ├─ POST note ──► review server writes notes JSON   (single writer)
   │                 then agent.followup(UserMessage) for the current session
