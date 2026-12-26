@@ -33,9 +33,10 @@ test('the followup text carries the note and the repo root', () => {
   assert.match(text, /SlotRef/)
   assert.match(text, /rename this/)
   assert.match(text, /项目: zyagent/)
-  assert.match(text, /cd \/repo\/zyagent/)
-  assert.match(text, /cli\.py --root \/repo\/zyagent inbox --json/)
-  assert.match(text, /cli\.py --root \/repo\/zyagent set <note-id> resolved/)
+  assert.match(text, /仓库: \/repo\/zyagent/)
+  assert.match(text, /doc_review_get\(noteId: "n-1", project: "zyagent"\)/)
+  assert.match(text, /doc_review_set_status\(noteId: "n-1", status: "resolved"\)/)
+  assert.match(text, /不需要 shell/)
 })
 
 test('the followup text names a non-default project and can omit project fields', () => {
@@ -47,7 +48,8 @@ test('the followup text names a non-default project and can omit project fields'
     projectLabel: 'dsh-plugin-pack',
   })
   assert.match(text, /项目: dsh-plugin-pack/)
-  assert.match(text, /--root \/repo\/dsh-plugin-pack inbox --json/)
+  assert.match(text, /仓库: \/repo\/dsh-plugin-pack/)
+  assert.match(text, /doc_review_get\(noteId: "n-2", project: "dsh-plugin-pack"\)/)
 
   const legacy = buildFollowupText({
     slug: 'x',

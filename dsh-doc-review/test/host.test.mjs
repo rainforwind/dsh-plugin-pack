@@ -15,6 +15,8 @@ const HTML = '<!doctype html><html><head><title>Review</title><style>.doc h1{col
 function makeHarness(config = { reviewServerUrl: 'http://review.test', repoRoot: '/repo' }) {
   const routes = new Map()
   const followups = []
+  const tools = []
+  const skills = []
   const ctx = {
     get(name) {
       if (name === 'webServer') {
@@ -30,6 +32,16 @@ function makeHarness(config = { reviewServerUrl: 'http://review.test', repoRoot:
           },
         }
       }
+      if (name === 'tools') {
+        return {
+          register(tool) { tools.push(tool); return () => {} },
+        }
+      }
+      if (name === 'skills') {
+        return {
+          register(skill) { skills.push(skill); return () => {} },
+        }
+      }
       return undefined
     },
     effect(fn) { return fn() },
@@ -37,7 +49,7 @@ function makeHarness(config = { reviewServerUrl: 'http://review.test', repoRoot:
   apply(ctx, config)
   const route = routes.get('/zyagent-doc-review/api')
   assert.ok(route, 'API route registered')
-  return { route, followups }
+  return { route, followups, tools, skills }
 }
 
 function call(route, { method = 'GET', url, body }) {
@@ -333,7 +345,8 @@ test('a project-scoped note followup names the project and its repo root', async
   assert.equal(followups.length, 1)
   const text = followups[0].content[0].text
   assert.match(text, /项目: dsh-plugin-pack/)
-  assert.match(text, /--root \/repo\/pack inbox --json/)
+  assert.match(text, /doc_review_get\(noteId: "n-p", project: "pack"\)/)
+  assert.match(text, /仓库: \/repo\/pack/)
 })
 
 async function makePlanRoot(t, { escape = false } = {}) {
@@ -408,6 +421,111 @@ test('a project without a task tree answers available:false; bad source paths ar
   response = await call(escapeHarness.route, { url: '/zyagent-doc-review/api/projects/escape/plan/node/P0' })
   assert.equal(response.status, 400)
   assert.equal(JSON.parse(response.body).error, 'invalid-plan-node-path')
+})
+
+test('the Host registers discoverable doc-review tools and a doc-review skill', () => {
+  const { tools, skills } = makeHarness()
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+    'doc_review_get',
+    'doc_review_list',
+    'doc_review_set_status',
+  ])
+  for (const tool of tools) {
+    assert.equal(typeof tool.description, 'string')
+    assert.equal(tool.parameters.type, 'object')
+    assert.equal(typeof tool.execute, 'function')
+    assert.equal(typeof tool.output.render, 'function')
+    assert.equal(tool.host, 'independent')
+  }
+  const skill = skills.find((entry) => entry.name === 'doc-review')
+  assert.ok(skill, 'doc-review skill registered')
+  assert.match(skill.description, /doc_review_list/)
+  assert.match(skill.content, /doc_review_get/)
+  assert.deepEqual(skill.invocation, { modelInvocable: true, userInvocable: true })
+})
+
+test('doc_review_list returns bounded notes and document context without a shell', async (t) => {
+  const { tools } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/repo' }],
+  })
+  const notes = [
+    { id: 'n-old', doc: 'doc-a', status: 'open', quote: 'old quote', text: 'old text', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    { id: 'n-new', doc: 'doc-a', status: 'open', quote: 'Q'.repeat(300), text: 'T'.repeat(700), created_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' },
+    { id: 'n-res', doc: 'doc-b', status: 'resolved', quote: 'resolved quote', text: 'resolved text', created_at: '2026-01-03T00:00:00Z', updated_at: '2026-01-03T00:00:00Z' },
+  ]
+  installFetch(t, (pathname, _init, _body, url) => {
+    if (pathname === '/api/reviews') {
+      return { status: 200, body: { ok: true, docs: [
+        { slug: 'doc-a', title: 'Doc A', notes: 2, open: 2, url: '/review/doc-a' },
+        { slug: 'doc-b', title: 'Doc B', notes: 1, open: 0, url: '/review/doc-b' },
+      ] } }
+    }
+    if (pathname === '/api/reviews/inbox') {
+      const status = url.searchParams.get('status')
+      return { status: 200, body: { ok: true, notes: notes.filter((note) => status === 'all' || note.status === status) } }
+    }
+    return undefined
+  })
+
+  const tool = tools.find((entry) => entry.name === 'doc_review_list')
+  const value = await tool.execute({ status: 'open', limit: 1 })
+  assert.equal(value.total, 2)
+  assert.equal(value.returned, 1)
+  assert.equal(value.hasMore, true)
+  assert.equal(value.notes[0].id, 'n-new')
+  assert.equal(value.notes[0].truncated, true)
+  assert.equal(value.notes[0].docTitle, 'Doc A')
+  assert.equal(value.projects[0].docs.length, 2)
+  assert.equal(value.projects[0].docs[0].open, 2)
+
+  const next = await tool.execute({ status: 'open', limit: 1, offset: 1 })
+  assert.equal(next.notes[0].id, 'n-old')
+  assert.equal(next.hasMore, false)
+
+  await assert.rejects(
+    tool.execute({ project: 'nope' }),
+    /unknown project/,
+  )
+})
+
+test('doc_review_get returns full anchor context and doc_review_set_status writes through the review server', async (t) => {
+  const { tools } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/repo' }],
+  })
+  const note = {
+    id: 'n-1', doc: 'doc-a', status: 'open',
+    quote: 'the quoted paragraph', text: 'please fix this',
+    start: 10, end: 50, prefix: 'before ', suffix: ' after',
+    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  }
+  const calls = installFetch(t, (pathname, init, body, url) => {
+    if (pathname === '/api/reviews') {
+      return { status: 200, body: { ok: true, docs: [{ slug: 'doc-a', title: 'Doc A', notes: 1, open: 1, url: '/review/doc-a' }] } }
+    }
+    if (pathname === '/api/reviews/inbox') {
+      return { status: 200, body: { ok: true, notes: [note] } }
+    }
+    if (pathname === '/api/reviews/doc-a/notes/n-1/status' && String(init.method).toUpperCase() === 'POST') {
+      assert.deepEqual(JSON.parse(String(init.body)), { status: 'resolved' })
+      return { status: 200, body: { ok: true, note: { ...note, status: 'resolved', updated_at: '2026-01-03T00:00:00Z' } } }
+    }
+    return undefined
+  })
+
+  const get = tools.find((entry) => entry.name === 'doc_review_get')
+  const value = await get.execute({ noteId: 'n-1' })
+  assert.equal(value.quote, 'the quoted paragraph')
+  assert.equal(value.text, 'please fix this')
+  assert.equal(value.prefix, 'before ')
+  assert.equal(value.suffix, ' after')
+  assert.equal(value.docTitle, 'Doc A')
+  assert.equal(value.standaloneUrl, 'http://a.test/review/doc-a')
+
+  const set = tools.find((entry) => entry.name === 'doc_review_set_status')
+  const result = await set.execute({ noteId: 'n-1', status: 'resolved' })
+  assert.equal(result.previous, 'open')
+  assert.equal(result.status, 'resolved')
+  assert.ok(calls.some((call) => call.pathname === '/api/reviews/doc-a/notes/n-1/status' && call.method === 'POST'))
 })
 
 test('the legacy notify route stays silent for a claimed UI note and follows up unclaimed notes', async () => {

@@ -104,11 +104,10 @@ export function buildFollowupText({ slug, note, repoRoot, projectId, projectLabe
   const projectName = clip(projectLabel || projectId || '', 120)
   const projectSuffix = projectId && projectId !== projectName ? ` (${clip(projectId, 60)})` : ''
   const repoHint = typeof repoRoot === 'string' && repoRoot.trim() !== ''
-    ? `（cd ${repoRoot.trim()}）`
+    ? `仓库: ${repoRoot.trim()}`
     : ''
-  const rootArg = typeof repoRoot === 'string' && repoRoot.trim() !== ''
-    ? ` --root ${repoRoot.trim()}`
-    : ''
+  const toolNoteId = noteId || '<note-id>'
+  const toolProject = projectId ? `, project: "${clip(projectId, 60)}"` : ''
   return [
     '[dsh-doc-review] 新的文档 review 批注已创建（事件触发，不是轮询）',
     projectName ? `项目: ${projectName}${projectSuffix}` : '',
@@ -117,9 +116,12 @@ export function buildFollowupText({ slug, note, repoRoot, projectId, projectLabe
     quote ? `引用: ${quote}` : '',
     text ? `批注: ${text}` : '',
     '',
-    `请在 zyagent repo 内${repoHint}运行 \`python3 tools/doc_review/cli.py${rootArg} inbox --json\` 读取完整 notes 及上下文；`,
-    '按批注修改对应设计稿（必要时重新生成 review HTML），完成后用',
-    `\`python3 tools/doc_review/cli.py${rootArg} set <note-id> resolved\` 标记。只处理这（些）批注，不要重读全文。`,
+    repoHint,
+    '请使用 DSH 的 doc_review 工具（不需要 shell）处理这条批注：',
+    `1) doc_review_get(noteId: "${toolNoteId}"${toolProject}) 读取完整 quote / text / anchor 上下文；`,
+    '2) 按批注修改对应的文档或源文件（必要时重新生成 review HTML）；',
+    `3) 验证后调用 doc_review_set_status(noteId: "${toolNoteId}", status: "resolved") 标记。`,
+    '只处理这（些）批注，不要重读全文。',
   ].filter(Boolean).join('\n')
 }
 

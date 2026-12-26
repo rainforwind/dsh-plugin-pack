@@ -67,3 +67,10 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] Client：Documents / Task tree 切换、搜索、kind filter、展开折叠、节点详情、证据链接、子节点
 - [x] 跨 view：node 的 review html link → Open in Document review → ui-data-foundation
 - [x] 20 项 node 测试；live 1454 + 390×844；dsh-plugin-pack 无树空态
+
+## 追加：agent 可发现 + 无 shell notes 工具（2026-12-26）
+
+- [x] Host tools：`doc_review_list`、`doc_review_get`、`doc_review_set_status`
+- [x] runtime skill `doc-review`（工具说明/工作流）
+- [x] followup 文案切换到工具，不再要求 CLI/shell
+- [x] 23 项 tests；live list/get/set_status 通过

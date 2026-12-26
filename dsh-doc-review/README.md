@@ -107,7 +107,33 @@ with `id`, `role: 'user'`, `content`, and `source`.
 
 If no session is currently shown, or it is no longer live, the note is still
 saved and the response says why notification did not happen. Nothing is lost;
-the CLI inbox remains the fallback.
+the authenticated project `inbox` route remains available for non-DSH callers
+(the repository CLI is an optional fallback, no longer the path the followup
+instructs an agent to use).
+
+## Agent surface
+
+Enabling this bundle registers three Host tools in every agent's tool list and
+one runtime skill in every session's skill catalog. A session therefore learns
+the capability and its tool names without a shell, CLI, environment variable or
+per-session setup.
+
+| Tool | Purpose |
+|---|---|
+| `doc_review_list` | list notes (default `status: open`); optional `project`, `doc`, `status`, `limit`, `offset`; also returns project/document counts and truncated excerpts |
+| `doc_review_get` | full note quote, text, anchor offsets, prefix/suffix, status and document metadata |
+| `doc_review_set_status` | mark a note `resolved` or reopen it as `open` after handling it |
+
+The `doc-review` skill supplies the workflow: list → get → change the source
+document → verify → set status. Tool results truncate list excerpts on purpose
+and say when to call `doc_review_get`.
+
+The tools use this bundle's existing `projects` config and review-server proxy
+(the same single-writer path as the UI); they never read or write
+`docs/reviews/*.json` directly. There is intentionally no create/delete tool:
+creating an anchored note still belongs in the Document review UI. A saved
+note's followup UserMessage now names `doc_review_get` / `doc_review_set_status`
+and does not require running a CLI.
 
 ## Session context
 
@@ -187,7 +213,7 @@ the plugin's row config.
 |---|---|---|
 | `projects` | `zyagent` at `12627`, `dsh-plugin-pack` at `12628` | list of `{id, label, reviewServerUrl, repoRoot}`; ids must match `[A-Za-z0-9][A-Za-z0-9_-]{0,31}` and stay unique |
 | `reviewServerUrl` | `http://100.64.0.1:12627` | legacy single-project fallback; also fills a project entry that omits this field |
-| `repoRoot` | `/Users/zhou/workspace/zyagent` | legacy fallback; the followup text says which project and passes `--root <repoRoot>` to the CLI |
+| `repoRoot` | `/Users/zhou/workspace/zyagent` | legacy fallback; the tools use the same project config, and the followup text names the repo path |
 
 Without a `config` block the code falls back to the same single `zyagent`
 project. `cordis.patch.yml` is the multi-project default: one review server per
@@ -201,10 +227,14 @@ project whose server is down only shows its own error card in the Review Center.
 - Multi-project coverage: `normalizeProjects` validation / legacy fallback,
   `/projects` summaries (including one dead server not failing the others),
   project-scoped doc routes / unknown-project 404, and the project-labelled
-  followup text with `--root`.
+  followup text pointing at `doc_review_get` / `doc_review_set_status`.
 - Task-tree coverage: project plan tree/node reads from a temp project root,
   missing tree → `available:false`, unknown node 404, and source-path traversal
-  rejection. Total: 20 tests.
+  rejection.
+- Agent-surface coverage: the three tools register with schemas/descriptions;
+  list filters, pagination and excerpt clipping; get returns the full anchor
+  context; set_status posts through the review server; the `doc-review` skill
+  registers with tool instructions. Total: 23 tests.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -227,6 +257,13 @@ project whose server is down only shows its own error card in the Review Center.
   `Open in Document review` → ui-data-foundation all work. dsh-plugin-pack
   shows the task-tree empty state. At 390×844 the task-tree JS view reports
   `innerWidth = clientWidth = scrollWidth = 390` and stacks tree/detail.
+- Live agent surface: after a plugin reload the session tool list contained
+  `doc_review_list/get/set_status` and the skill catalog listed `doc-review`;
+  loading the skill returned its instructions. `doc_review_list` returned the
+  two zyagent notes, `doc_review_get` returned the full anchor context, and
+  temporarily reopening then re-resolving one note through
+  `doc_review_set_status` worked (the test's timestamp-only JSON change was
+  restored).
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.
