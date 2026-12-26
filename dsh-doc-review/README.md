@@ -137,6 +137,11 @@ Without a `config` block the same defaults apply in code.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
+- At a 390×844 CSS px viewport (Chrome DevTools device mode, DPR 2, signed in
+  through `dsh-lan-proxy`), the mobile sidebar drawer opens Document review as
+  a single-column panel with its notes bottom sheet, selection toolbar, and
+  compose sheet. `innerWidth = clientWidth = scrollWidth = 390` (no horizontal
+  overflow). A physical phone / iOS Safari and touch gestures were not tested.
 - Live: add this bundle to the `desktop` profile, reload the plugin, then
   check `cordis_inspect` Slots for `doc-review` in `sidebar.panellist` and
   `main`. The authenticated API answers 401/503 without a DSH Peer; the page
