@@ -25,13 +25,36 @@ test('the followup text carries the note and the repo root', () => {
     slug: 'ui-data-foundation',
     note: { id: 'n-1', quote: 'SlotRef', text: 'rename this' },
     repoRoot: '/repo/zyagent',
+    projectId: 'zyagent',
+    projectLabel: 'zyagent',
   })
   assert.match(text, /ui-data-foundation/)
   assert.match(text, /n-1/)
   assert.match(text, /SlotRef/)
   assert.match(text, /rename this/)
+  assert.match(text, /项目: zyagent/)
   assert.match(text, /cd \/repo\/zyagent/)
-  assert.match(text, /cli\.py inbox --json/)
+  assert.match(text, /cli\.py --root \/repo\/zyagent inbox --json/)
+  assert.match(text, /cli\.py --root \/repo\/zyagent set <note-id> resolved/)
+})
+
+test('the followup text names a non-default project and can omit project fields', () => {
+  const text = buildFollowupText({
+    slug: 'todo',
+    note: { id: 'n-2', quote: '项目', text: '改成两级' },
+    repoRoot: '/repo/dsh-plugin-pack',
+    projectId: 'dsh-plugin-pack',
+    projectLabel: 'dsh-plugin-pack',
+  })
+  assert.match(text, /项目: dsh-plugin-pack/)
+  assert.match(text, /--root \/repo\/dsh-plugin-pack inbox --json/)
+
+  const legacy = buildFollowupText({
+    slug: 'x',
+    note: { id: 'n-3', quote: 'q', text: 't' },
+    repoRoot: '/repo/zyagent',
+  })
+  assert.ok(!legacy.includes('项目:'), 'legacy callers still get the old text shape')
 })
 
 test('extractDocument strips scripts and injected annotator assets, keeping the article', () => {

@@ -25,6 +25,8 @@ window.__ModuleLoader__.load({
     const inject = ['slots', 'locale']
 
     const LS_SLUG = 'zyagent.docReview.slug'
+    const LS_PROJECT = 'zyagent.docReview.project'
+    const LS_SLUGS = 'zyagent.docReview.slugsByProject'
     const DOC_SCOPE = 'zyr-doc-scope'
     const POLL_MS = 4000
 
@@ -34,7 +36,15 @@ window.__ModuleLoader__.load({
       nav: 'Document review',
       title: 'Document review',
       subtitle: 'Select text to add an anchored note. Saving one wakes the session selected in the main view.',
+      projectSelect: 'Project',
       docSelect: 'Document',
+      allProjects: 'All projects',
+      projects: 'Projects',
+      projectsHint: 'Pick a project, then a document. Each project remembers its last document.',
+      noProjects: 'No review projects are configured.',
+      projectsFailed: 'Could not load projects: {error}',
+      projectDocsSummary: '{docs} docs · {open} open',
+      projectError: 'Unavailable: {error}',
       refresh: 'Refresh',
       loading: 'Loading…',
       loadingDoc: 'Loading document…',
@@ -92,7 +102,15 @@ window.__ModuleLoader__.load({
       nav: '文档 Review',
       title: '文档 Review',
       subtitle: '在正文中选中文字添加锚定批注；保存批注会唤醒打开本面板前主视图选中的会话。',
+      projectSelect: '项目',
       docSelect: '文档',
+      allProjects: '所有项目',
+      projects: '项目',
+      projectsHint: '先选项目，再选文档；每个项目会记住上次看的文档。',
+      noProjects: '还没有配置 review 项目。',
+      projectsFailed: '加载项目失败：{error}',
+      projectDocsSummary: '{docs} 篇文档 · {open} 个未解决',
+      projectError: '不可用：{error}',
       refresh: '刷新',
       loading: '加载中…',
       loadingDoc: '加载文档…',
@@ -191,6 +209,13 @@ window.__ModuleLoader__.load({
       const date = new Date(value)
       if (Number.isNaN(date.getTime())) return ''
       try { return date.toLocaleString() } catch { return String(value) }
+    }
+
+    function rememberedSlug(projectId) {
+      try {
+        const map = JSON.parse(localStorage.getItem(LS_SLUGS) || '{}')
+        return map && typeof map === 'object' && !Array.isArray(map) ? String(map[projectId] || '') : ''
+      } catch { return '' }
     }
 
     // ── host API ────────────────────────────────────────────────────────────
@@ -321,6 +346,21 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-banner{flex:none;margin:10px 24px 0;padding:9px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px}
 .zyr-state{display:flex;flex:1 1 auto;align-items:center;justify-content:center;padding:48px 24px;color:var(--dsw-alias-label-secondary);font-size:13px;text-align:center}
 .zyr-state-box{max-width:560px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.zyr-center{flex:1 1 auto;min-height:0;overflow:auto;padding:20px 24px 40px}
+.zyr-center-inner{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.zyr-center-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
+.zyr-center-title{margin:0;font-size:18px;line-height:26px;font-weight:600}
+.zyr-center-hint{color:var(--dsw-alias-label-secondary);font-size:12px}
+.zyr-project{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:14px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);text-align:left;font:inherit;cursor:pointer}
+@media (hover:hover){.zyr-project:hover{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}}
+.zyr-project:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.zyr-project-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.zyr-project-name{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.zyr-project-sub{color:var(--dsw-alias-label-secondary);font-size:12px;overflow-wrap:anywhere}
+.zyr-project-docs{color:var(--dsw-alias-label-secondary);font-size:11px;overflow-wrap:anywhere}
+.zyr-project-arrow{flex:none;color:var(--dsw-alias-label-secondary);font-size:18px}
+.zyr-project[data-error="true"]{border-color:var(--dsw-alias-state-error-primary)}
+.zyr-project[data-error="true"] .zyr-project-sub{color:var(--dsw-alias-state-error-primary)}
 .zyr-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .zyr-link{margin-left:8px;color:var(--dsw-alias-brand-primary);text-decoration:underline}
 .zyr-empty{display:flex;flex-direction:column;gap:4px;padding:18px 4px;color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center}
@@ -369,6 +409,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-field-label{display:none}
   .zyr-select{max-width:min(300px,70vw)}
   .zyr-banner{margin-left:16px;margin-right:16px}
+  .zyr-center{padding-left:16px;padding-right:16px}
   .zyr-footer-note{padding-left:16px;padding-right:16px}
 }
 @media (pointer:coarse){
@@ -463,9 +504,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         return row ? (row.displayTitle || row.title || currentSessionId) : currentSessionId
       })
 
-      const [docs, setDocs] = useState([])
-      const [docsLoading, setDocsLoading] = useState(true)
-      const [docsError, setDocsError] = useState('')
+      const [projects, setProjects] = useState([])
+      const [projectsLoading, setProjectsLoading] = useState(true)
+      const [projectsError, setProjectsError] = useState('')
+      const [projectsEpoch, setProjectsEpoch] = useState(0)
+      const [projectId, setProjectId] = useState(() => {
+        try { return localStorage.getItem(LS_PROJECT) || '' } catch { return '' }
+      })
+      const [showCenter, setShowCenter] = useState(false)
       const [docsEpoch, setDocsEpoch] = useState(0)
       const [slug, setSlug] = useState(() => {
         try { return localStorage.getItem(LS_SLUG) || '' } catch { return '' }
@@ -486,36 +532,67 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [showNotes, setShowNotes] = useState(false)
       const [notice, setNotice] = useState(null)
 
+      const activeProject = projects.find((project) => project.id === projectId) || null
+      const docs = activeProject && Array.isArray(activeProject.docs) ? activeProject.docs : []
+      const docsLoading = projectsLoading
+      const docsError = projectsError || (activeProject && activeProject.error) || ''
+
       const scopeRef = useRef(null)
       const captureTimer = useRef(0)
 
-      // Document list. Refreshing it never resets the current document.
+      // Projects with their per-project document summaries. Refreshing this
+      // list never resets the current document if it still exists.
       useEffect(() => {
         let cancelled = false
-        setDocsLoading(true)
-        setDocsError('')
-        requestJson('/docs').then((data) => {
+        setProjectsLoading(true)
+        setProjectsError('')
+        requestJson('/projects').then((data) => {
           if (cancelled) return
-          const rows = Array.isArray(data.docs) ? data.docs : []
-          setDocs(rows)
-          setDocsLoading(false)
-          setSlug((previous) => {
-            if (previous && rows.some((row) => row.slug === previous)) return previous
-            const preferred = rows.find((row) => row.slug === 'ui-data-foundation') || rows[0]
-            return preferred ? preferred.slug : ''
+          const rows = Array.isArray(data.projects) ? data.projects : []
+          setProjects(rows)
+          setProjectsLoading(false)
+          setProjectId((previous) => {
+            if (previous && rows.some((row) => row.id === previous)) return previous
+            return rows.length > 0 ? rows[0].id : ''
           })
         }).catch((error) => {
           if (cancelled) return
-          setDocsError(errorMessage(error))
-          setDocsLoading(false)
+          setProjectsError(errorMessage(error))
+          setProjectsLoading(false)
         })
         return () => { cancelled = true }
-      }, [docsEpoch])
+      }, [projectsEpoch])
 
       useEffect(() => {
-        if (!slug) return
-        try { localStorage.setItem(LS_SLUG, slug) } catch { /* private mode */ }
-      }, [slug])
+        if (!projectId) return
+        try { localStorage.setItem(LS_PROJECT, projectId) } catch { /* private mode */ }
+      }, [projectId])
+
+      useEffect(() => {
+        if (!projectId || !slug) return
+        try {
+          localStorage.setItem(LS_SLUG, slug)
+          let map = JSON.parse(localStorage.getItem(LS_SLUGS) || '{}')
+          if (!map || typeof map !== 'object' || Array.isArray(map)) map = {}
+          map[projectId] = slug
+          localStorage.setItem(LS_SLUGS, JSON.stringify(map))
+        } catch { /* private mode / malformed map */ }
+      }, [projectId, slug])
+
+      // A project switch must not keep a slug that belongs to another project.
+      useEffect(() => {
+        if (!projectId) return
+        const project = projects.find((entry) => entry.id === projectId)
+        if (!project) return
+        const list = Array.isArray(project.docs) ? project.docs : []
+        setSlug((previous) => {
+          if (list.some((row) => row.slug === previous)) return previous
+          const remembered = rememberedSlug(projectId)
+          if (remembered && list.some((row) => row.slug === remembered)) return remembered
+          if (list.some((row) => row.slug === 'ui-data-foundation')) return 'ui-data-foundation'
+          return list.length > 0 ? list[0].slug : ''
+        })
+      }, [projects, projectId])
 
       // A new slug starts with a clean surface so old notes never appear on
       // the next document while its own review/doc requests are in flight.
@@ -529,14 +606,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setComposeError('')
         setDraft('')
         setShowNotes(false)
-      }, [slug])
+      }, [projectId, slug])
 
       // Notes poll (UI list only; notifications are event-driven in the Host).
       useEffect(() => {
-        if (!slug) return
+        if (!projectId || !slug) return
         let cancelled = false
         const load = () => {
-          requestJson('/docs/' + encodeURIComponent(slug)).then((data) => {
+          requestJson('/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug)).then((data) => {
             if (cancelled) return
             setReview(data)
             setReviewError('')
@@ -547,20 +624,20 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         load()
         const timer = setInterval(load, POLL_MS)
         return () => { cancelled = true; clearInterval(timer) }
-      }, [slug, reviewEpoch])
+      }, [projectId, slug, reviewEpoch])
 
       // Document fragment + scoped stylesheet (fetched on selection/refresh only).
       useEffect(() => {
-        if (!slug) return
+        if (!projectId || !slug) return
         let cancelled = false
         setDocError('')
-        requestJson('/docs/' + encodeURIComponent(slug) + '/document').then((data) => {
+        requestJson('/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug) + '/document').then((data) => {
           if (!cancelled) setDoc(data)
         }).catch((error) => {
           if (!cancelled) setDocError(errorMessage(error))
         })
         return () => { cancelled = true }
-      }, [slug, docsEpoch])
+      }, [projectId, slug, docsEpoch])
 
       useEffect(() => {
         if (!notice) return
@@ -604,6 +681,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       function chooseSlug(value) {
         if (value === slug) return
         clearTimeout(captureTimer.current)
+        setShowCenter(false)
         setSlug(value)
         setReview(null)
         setReviewError('')
@@ -616,7 +694,47 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setShowNotes(false)
       }
 
+      function chooseProject(value) {
+        if (!value) return
+        clearTimeout(captureTimer.current)
+        setProjectId(value)
+        setShowCenter(false)
+        setDocsEpoch((current) => current + 1)
+        setReviewEpoch((current) => current + 1)
+        const project = projects.find((entry) => entry.id === value)
+        if (project) {
+          const list = Array.isArray(project.docs) ? project.docs : []
+          const remembered = rememberedSlug(value)
+          const picked = list.some((row) => row.slug === remembered)
+            ? remembered
+            : ((list.find((row) => row.slug === 'ui-data-foundation') || list[0] || {}).slug || '')
+          setSlug(picked)
+        } else {
+          setSlug('')
+        }
+        setReview(null)
+        setReviewError('')
+        setDoc(null)
+        setDocError('')
+        setSelection(null)
+        setCompose(null)
+        setComposeError('')
+        setDraft('')
+        setShowNotes(false)
+      }
+
+      function openCenter() {
+        clearTimeout(captureTimer.current)
+        setShowCenter(true)
+        setSelection(null)
+        setCompose(null)
+        setComposeError('')
+        setDraft('')
+        setShowNotes(false)
+      }
+
       function refreshAll() {
+        setProjectsEpoch((value) => value + 1)
         setDocsEpoch((value) => value + 1)
         setReviewEpoch((value) => value + 1)
       }
@@ -690,7 +808,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             text,
           }
           if (currentSessionId) body.sessionId = currentSessionId
-          const data = await requestJson('/docs/' + encodeURIComponent(slug) + '/notes', {
+          const data = await requestJson('/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug) + '/notes', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
@@ -700,7 +818,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           setSelection(null)
           setFilter('open')
           setReviewEpoch((value) => value + 1)
-          setDocsEpoch((value) => value + 1)
+          setProjectsEpoch((value) => value + 1)
           try {
             const currentSelection = window.getSelection && window.getSelection()
             if (currentSelection) currentSelection.removeAllRanges()
@@ -732,7 +850,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setBusyNoteIds((previous) => ({ ...previous, [note.id]: true }))
         try {
           await requestJson(
-            '/docs/' + encodeURIComponent(slug) + '/notes/' + encodeURIComponent(note.id) + '/status',
+            '/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug) + '/notes/' + encodeURIComponent(note.id) + '/status',
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -740,6 +858,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             },
           )
           setReviewEpoch((value) => value + 1)
+          setProjectsEpoch((value) => value + 1)
           setNotice({ kind: 'ok', text: t('statusChanged') })
         } catch (error) {
           setNotice({ kind: 'error', text: t('updateError', { error: errorMessage(error) }) })
@@ -761,10 +880,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setBusyNoteIds((previous) => ({ ...previous, [note.id]: true }))
         try {
           await requestJson(
-            '/docs/' + encodeURIComponent(slug) + '/notes/' + encodeURIComponent(note.id),
+            '/projects/' + encodeURIComponent(projectId) + '/docs/' + encodeURIComponent(slug) + '/notes/' + encodeURIComponent(note.id),
             { method: 'DELETE' },
           )
           setReviewEpoch((value) => value + 1)
+          setProjectsEpoch((value) => value + 1)
           setNotice({ kind: 'ok', text: t('deleted') })
         } catch (error) {
           setNotice({ kind: 'error', text: t('deleteError', { error: errorMessage(error) }) })
@@ -966,7 +1086,51 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         h('div', { className: 'zyr-notes-list' }, notesList),
       )
 
-      const docState = docsError && docs.length === 0
+      const centerView = !showCenter ? null
+        : (projectsError && projects.length === 0)
+          ? retryBox(t, t('projectsFailed', { error: projectsError }), refreshAll)
+          : (projectsLoading && projects.length === 0)
+            ? h('div', { className: 'zyr-state' }, t('loading'))
+            : projects.length === 0
+              ? h('div', { className: 'zyr-state' }, t('noProjects'))
+              : h('div', { className: 'zyr-center' },
+                h('div', { className: 'zyr-center-inner' },
+                  projectsError ? h('div', { className: 'zyr-error' },
+                    t('projectsFailed', { error: projectsError })) : null,
+                  h('div', { className: 'zyr-center-head' },
+                    h('h2', { className: 'zyr-center-title' }, t('projects')),
+                    h('span', { className: 'zyr-center-hint' }, t('projectsHint')),
+                  ),
+                  projects.map((project) => {
+                    const list = Array.isArray(project.docs) ? project.docs : []
+                    const open = Number.isFinite(project.open)
+                      ? project.open
+                      : list.reduce((sum, row) => sum + (Number(row.open) || 0), 0)
+                    return h('button', {
+                      key: project.id,
+                      type: 'button',
+                      className: 'zyr-project',
+                      'data-error': project.error ? 'true' : 'false',
+                      onClick: () => chooseProject(project.id),
+                    },
+                      h('span', { className: 'zyr-project-main' },
+                        h('span', { className: 'zyr-project-name' }, project.label || project.id),
+                        h('span', { className: 'zyr-project-sub' },
+                          project.error
+                            ? t('projectError', { error: project.error })
+                            : t('projectDocsSummary', { docs: list.length, open })),
+                        !project.error && list.length > 0
+                          ? h('span', { className: 'zyr-project-docs' },
+                            list.slice(0, 4).map((row) => row.title || row.slug).join(' · '))
+                          : null,
+                      ),
+                      h('span', { className: 'zyr-project-arrow', 'aria-hidden': true }, '→'),
+                    )
+                  }),
+                ),
+              )
+
+      const docState = centerView || (docsError && docs.length === 0
         ? retryBox(t, t('docsFailed', { error: docsError }), refreshAll)
         : (!slug && docsLoading)
           ? h('div', { className: 'zyr-state' }, t('loading'))
@@ -996,7 +1160,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 className: 'zyr-btn zyr-btn-primary zyr-notes-toggle',
                 onClick: () => setShowNotes(true),
               }, t('notesToggle', { count: notes.length })),
-            )
+            ))
 
       return h('div', {
         className: 'zyr-root',
@@ -1007,11 +1171,31 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         h('header', { className: 'zyr-header' },
           h('div', { className: 'zyr-headline' },
             h('div', { className: 'zyr-heading' },
-              h('div', { className: 'zyr-kicker' }, 'zyagent · doc review'),
+              h('div', { className: 'zyr-kicker' },
+                activeProject ? (activeProject.label || activeProject.id) + ' · doc review' : 'doc review · all projects'),
               h('h1', { className: 'zyr-title' }, t('title')),
               h('p', { className: 'zyr-subtitle' }, t('subtitle')),
             ),
             h('div', { className: 'zyr-controls' },
+              h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-sm',
+                'aria-pressed': showCenter ? 'true' : 'false',
+                onClick: openCenter,
+              }, t('allProjects')),
+              h('label', { className: 'zyr-field' },
+                h('span', { className: 'zyr-field-label' }, t('projectSelect')),
+                h('select', {
+                  className: 'zyr-select',
+                  value: projectId,
+                  disabled: projectsLoading && projects.length === 0,
+                  'aria-label': t('projectSelect'),
+                  onChange: (event) => chooseProject(event.target.value),
+                }, projects.length === 0
+                  ? h('option', { value: '' }, t('loading'))
+                  : projects.map((project) => h('option', { key: project.id, value: project.id },
+                    (project.label || project.id) + ' · ' + (project.docs || []).length + ' docs'))),
+              ),
               h('label', { className: 'zyr-field' },
                 h('span', { className: 'zyr-field-label' }, t('docSelect')),
                 h('select', {

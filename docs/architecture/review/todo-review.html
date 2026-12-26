@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>dsh-doc-review 多项目适配 TODO</title>
+<style>
+:root{--bg:#f5f7fb;--panel:#fff;--ink:#172033;--dim:#64748b;--line:#dce3ed;--hair:#ecf0f6;--accent:#1d6bd8;--accent-soft:#e9f1ff;--code:#f3f5f9;--codeink:#1e3a5f;--green:#0b7c5a}
+@media(prefers-color-scheme:dark){:root{--bg:#0d131e;--panel:#151e2d;--ink:#e8eef8;--dim:#94a5ba;--line:#2b3a4e;--hair:#243044;--accent:#7db4ff;--accent-soft:#172a44;--code:#1b2638;--codeink:#b9d7ff;--green:#4cd4a5}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.68 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+a{color:var(--accent);text-decoration:none}.top{display:flex;gap:12px;align-items:center;padding:10px 22px;border-bottom:1px solid var(--hair);background:var(--bg)}
+.top .brand{font-weight:700;white-space:nowrap}.top .crumbs{color:var(--dim);font-size:12px}.top .spacer{flex:1}.top .pill{font-size:11px;padding:3px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.topbtn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px;color:var(--ink);background:var(--panel);white-space:nowrap}
+.hero{padding:34px 22px 10px;max-width:980px;margin:auto}.hero .kicker{font-size:12px;color:var(--accent);text-transform:uppercase;letter-spacing:.12em;font-weight:700}.hero h1{font-size:clamp(27px,5vw,40px);line-height:1.15;margin:8px 0 12px}.hero p.lead{color:var(--dim);font-size:15px;max-width:760px;margin:0 0 8px}
+.wrap{max-width:980px;margin:0 auto;padding:8px 22px 70px}.doc{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px clamp(16px,3vw,36px);box-shadow:0 4px 24px rgba(20,40,70,.05)}
+.doc h1{margin-top:0;font-size:29px}.doc h2{font-size:22px;margin:34px 0 10px;padding-top:10px;border-top:1px solid var(--hair)}.doc h3{font-size:17px;margin:22px 0 8px}.doc h4{margin:16px 0 6px}
+.doc p{margin:9px 0}.doc .todo{display:flex;gap:9px;align-items:flex-start;margin:4px 0;padding:5px 8px;border-radius:8px;background:color-mix(in srgb,var(--hair) 50%,transparent)}.doc .todo[data-done=true]{color:var(--dim);background:transparent}.doc .todo[data-done=true] span:first-child{color:var(--green)}.doc .bullet{margin:4px 0;padding-left:12px}
+.doc code{background:var(--code);color:var(--codeink);border-radius:5px;padding:1px 5px;font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}.doc pre.code{background:var(--code);border:1px solid var(--hair);border-radius:10px;padding:12px 14px;overflow:auto;line-height:1.55;font-size:12px}.doc pre.code code{background:none;padding:0;color:var(--codeink);white-space:pre}
+.doc blockquote{margin:12px 0;padding:10px 14px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:0 8px 8px 0}
+.foot{color:var(--dim);font-size:12px;margin-top:16px}.foot code{font-size:11px}
+@media(max-width:700px){body{font-size:14px}.hero{padding:24px 14px 8px}.wrap{padding:6px 14px 54px}.doc{padding:16px}.doc h2{font-size:19px}.doc h3{font-size:16px}.top{padding:8px 12px}.top .crumbs{display:none}}
+</style>
+</head>
+<body>
+<div class="top"><span class="brand">dsh-plugin-pack · TODO review</span><span class="crumbs">/ TODO.md</span><span class="spacer"></span><a class="topbtn" href="../../../TODO.md">Markdown 原稿</a><span class="pill">试验文档</span></div>
+<header class="hero">
+  <div class="kicker">Doc review pilot · 2026-12-26</div>
+  <h1>dsh-doc-review 多项目适配 TODO</h1>
+  <p class="lead">把「文档 Review」从单一文档下拉扩到「项目 → 文档」两级；这个 TODO 自己就是 dsh-plugin-pack 项目下的第一份试验文档。</p>
+</header>
+<main class="wrap">
+<article class="doc">
+<h1>dsh-doc-review 多项目适配 TODO</h1>
+<p>状态：v1 已完成 · 2026-12-26</p>
+<p>这份 TODO 同时是 DSH「文档 Review」的试验文档：在 DSH 侧栏 <strong>文档 Review → 项目 dsh-plugin-pack → 文档「dsh-doc-review 多项目适配 TODO」</strong> 里选中文字，添加批注。 它由 <code>tools/build_todo_review.py</code> 排版为 <code>docs/architecture/review/todo-review.html</code>；notes 在 <code>docs/reviews/todo.json</code>。 review server 由 zyagent 的 <code>tools/doc_review/server.py --root /Users/zhou/workspace/dsh-plugin-pack</code> 启动（本机端口 12628）。</p>
+<h2>交互目标</h2>
+<p class="bullet" style="margin-left:0px">• 全局「文档 Review」入口不变；点进去有<strong>项目上下文</strong>，不再把全部项目的文档扁平成一颗下拉。</p>
+<p class="bullet" style="margin-left:0px">• 入口默认：有上次状态就恢复「上次项目 + 上次文档」；没有就打开项目列表（Review Center）。</p>
+<p class="bullet" style="margin-left:0px">• Review Center：项目卡片显示名称、文档数、未解决 note 数；点项目进入该项目的文档。</p>
+<p class="bullet" style="margin-left:0px">• 顶栏始终能看出来：<code>所有项目 / 项目 / 文档 / 通知目标</code>，并且能随时切项目或切文档。</p>
+<p class="bullet" style="margin-left:0px">• 切项目优先恢复<strong>该项目的上次文档</strong>；没有记录则先显示该项目的文档列表/第一选择。</p>
+<p class="bullet" style="margin-left:0px">• 切文档或切项目要清掉旧 selection、compose、notes 列表状态，避免 A 的 note 写进 B。</p>
+<p class="bullet" style="margin-left:0px">• 某个项目的 review server 挂了只在项目卡片报错，不阻塞其它项目。</p>
+<p class="bullet" style="margin-left:0px">• 保存 note 仍唤醒当前主视图会话；通知 chip 显示会话，项目上下文在顶栏可见。</p>
+<p class="bullet" style="margin-left:0px">• 390px 下：侧栏 drawer 后仍能走 project → document；底部 note sheet 不回归。</p>
+<h2>本轮实现清单</h2>
+<h3>review server / CLI</h3>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>server.py</code> 支持 <code>--root</code>，同一份代码可服务 dsh-plugin-pack 的 TODO review</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>cli.py</code> 支持 <code>--root</code>，agent 可从 dsh-plugin-pack 读 notes / set / delete</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 在 12628 起 dsh-plugin-pack 的 review server；zyagent 12627 保持运行</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>docs/reviews/todo.json</code> 与 <code>docs/architecture/review/todo-review.html</code> 能被 discover</p>
+<h3>Host plugin</h3>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> config 支持 <code>projects: [{id,label,reviewServerUrl,repoRoot}]</code>，旧 <code>reviewServerUrl/repoRoot</code> 仍可用</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> <code>GET /projects</code> 返回每个 project 的 docs + counts；server 不可用时不整体 500</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 新路由 <code>/projects/&lt;id&gt;/docs/&lt;slug&gt;...</code>；旧 <code>/docs/...</code> 作为第一个项目兼容</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> note 的 followup 文本带 project label 与 repoRoot；旧 <code>slug</code> 通知链不回归</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 拒绝非法 project id / 未知 project</p>
+<h3>Client</h3>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> Review Center 项目列表（名称、文档数、未解决数、错误态）</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 顶部<code>所有项目 / 项目 select / 文档 select</code>；点击「所有项目」回中心</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> slug 状态按 project 分开存 localStorage；每个项目记自己的上次文档</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 切换后旧 review/doc/selection/compose 不串；doc selector 只含当前项目</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 通知 chip 保留；项目上下文在标题/breadcrumb 可见</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 390px 精确视口不回归</p>
+<h3>测试 / 交底</h3>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> host 测试覆盖 /projects、按 project 路由、未知 project、legacy 路径</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> model 测试覆盖项目 followup 文本与 projects 归一化</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> 真实 UI 验证：项目切换、文档切换、note save/resolve/delete（测后清理）</p>
+<p class="todo" data-done="true"><span aria-hidden="true">☑</span> README / 设计说明 / plan（zyagent）记录；两个仓库都提交</p>
+<h2>非目标（先不做）</h2>
+<p class="bullet" style="margin-left:0px">• 跨项目聚合 inbox / 搜索</p>
+<p class="bullet" style="margin-left:0px">• 每项目独立 session 绑定或权限隔离</p>
+<p class="bullet" style="margin-left:0px">• 项目自动发现（先手写 projects config）</p>
+</article>
+<div class="foot">由 <code>TODO.md</code> 经 <code>tools/build_todo_review.py</code> 生成。notes: <code>docs/reviews/todo.json</code>；在 DSH「文档 Review → dsh-plugin-pack → 这个文档」里选中文字加批注。</div>
+</main>
+</body>
+</html>

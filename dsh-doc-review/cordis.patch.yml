@@ -6,5 +6,12 @@
     - id: dsh-doc-review
       name: 'dsh-doc-review'
       config:
-        reviewServerUrl: http://100.64.0.1:12627
-        repoRoot: /Users/zhou/workspace/zyagent
+        projects:
+          - id: zyagent
+            label: zyagent
+            reviewServerUrl: http://100.64.0.1:12627
+            repoRoot: /Users/zhou/workspace/zyagent
+          - id: dsh-plugin-pack
+            label: dsh-plugin-pack
+            reviewServerUrl: http://100.64.0.1:12628
+            repoRoot: /Users/zhou/workspace/dsh-plugin-pack

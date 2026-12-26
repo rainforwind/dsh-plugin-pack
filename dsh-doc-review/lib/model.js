@@ -94,26 +94,32 @@ function clip(value, max) {
  * Text of the followup that wakes the session shown in the DSH WebUI.
  * Includes the repository root because the review lives in another DSH
  * workspace than the one a reviewer may currently be reading.
- * @param {{slug: string, note: Record<string, unknown>, repoRoot?: string}} input
+ * @param {{slug: string, note: Record<string, unknown>, repoRoot?: string, projectId?: string, projectLabel?: string}} input
  * @returns {string}
  */
-export function buildFollowupText({ slug, note, repoRoot }) {
+export function buildFollowupText({ slug, note, repoRoot, projectId, projectLabel }) {
   const noteId = clip(note?.id, 80)
   const quote = clip(note?.quote, 1400)
   const text = clip(note?.text, 4000)
+  const projectName = clip(projectLabel || projectId || '', 120)
+  const projectSuffix = projectId && projectId !== projectName ? ` (${clip(projectId, 60)})` : ''
   const repoHint = typeof repoRoot === 'string' && repoRoot.trim() !== ''
     ? `（cd ${repoRoot.trim()}）`
     : ''
+  const rootArg = typeof repoRoot === 'string' && repoRoot.trim() !== ''
+    ? ` --root ${repoRoot.trim()}`
+    : ''
   return [
     '[dsh-doc-review] 新的文档 review 批注已创建（事件触发，不是轮询）',
+    projectName ? `项目: ${projectName}${projectSuffix}` : '',
     slug ? `文档: ${slug}` : '',
     noteId ? `note: ${noteId}` : '',
     quote ? `引用: ${quote}` : '',
     text ? `批注: ${text}` : '',
     '',
-    `请在 zyagent repo 内${repoHint}运行 \`python3 tools/doc_review/cli.py inbox --json\` 读取完整 notes 及上下文；`,
+    `请在 zyagent repo 内${repoHint}运行 \`python3 tools/doc_review/cli.py${rootArg} inbox --json\` 读取完整 notes 及上下文；`,
     '按批注修改对应设计稿（必要时重新生成 review HTML），完成后用',
-    '`python3 tools/doc_review/cli.py set <note-id> resolved` 标记。只处理这（些）批注，不要重读全文。',
+    `\`python3 tools/doc_review/cli.py${rootArg} set <note-id> resolved\` 标记。只处理这（些）批注，不要重读全文。`,
   ].filter(Boolean).join('\n')
 }
 

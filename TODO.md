@@ -1,0 +1,61 @@
+# dsh-doc-review 多项目适配 TODO
+
+状态：v1 已完成 · 2026-12-26
+
+这份 TODO 同时是 DSH「文档 Review」的试验文档：在 DSH 侧栏 **文档 Review → 项目
+dsh-plugin-pack → 文档「dsh-doc-review 多项目适配 TODO」** 里选中文字，添加批注。
+它由 `tools/build_todo_review.py` 排版为
+`docs/architecture/review/todo-review.html`；notes 在 `docs/reviews/todo.json`。
+review server 由 zyagent 的 `tools/doc_review/server.py --root
+/Users/zhou/workspace/dsh-plugin-pack` 启动（本机端口 12628）。
+
+## 交互目标
+
+- 全局「文档 Review」入口不变；点进去有**项目上下文**，不再把全部项目的文档扁平成一颗下拉。
+- 入口默认：有上次状态就恢复「上次项目 + 上次文档」；没有就打开项目列表（Review Center）。
+- Review Center：项目卡片显示名称、文档数、未解决 note 数；点项目进入该项目的文档。
+- 顶栏始终能看出来：`所有项目 / 项目 / 文档 / 通知目标`，并且能随时切项目或切文档。
+- 切项目优先恢复**该项目的上次文档**；没有记录则先显示该项目的文档列表/第一选择。
+- 切文档或切项目要清掉旧 selection、compose、notes 列表状态，避免 A 的 note 写进 B。
+- 某个项目的 review server 挂了只在项目卡片报错，不阻塞其它项目。
+- 保存 note 仍唤醒当前主视图会话；通知 chip 显示会话，项目上下文在顶栏可见。
+- 390px 下：侧栏 drawer 后仍能走 project → document；底部 note sheet 不回归。
+
+## 本轮实现清单
+
+### review server / CLI
+
+- [x] `server.py` 支持 `--root`，同一份代码可服务 dsh-plugin-pack 的 TODO review
+- [x] `cli.py` 支持 `--root`，agent 可从 dsh-plugin-pack 读 notes / set / delete
+- [x] 在 12628 起 dsh-plugin-pack 的 review server；zyagent 12627 保持运行
+- [x] `docs/reviews/todo.json` 与 `docs/architecture/review/todo-review.html` 能被 discover
+
+### Host plugin
+
+- [x] config 支持 `projects: [{id,label,reviewServerUrl,repoRoot}]`，旧 `reviewServerUrl/repoRoot` 仍可用
+- [x] `GET /projects` 返回每个 project 的 docs + counts；server 不可用时不整体 500
+- [x] 新路由 `/projects/<id>/docs/<slug>...`；旧 `/docs/...` 作为第一个项目兼容
+- [x] note 的 followup 文本带 project label 与 repoRoot；旧 `slug` 通知链不回归
+- [x] 拒绝非法 project id / 未知 project
+
+### Client
+
+- [x] Review Center 项目列表（名称、文档数、未解决数、错误态）
+- [x] 顶部`所有项目 / 项目 select / 文档 select`；点击「所有项目」回中心
+- [x] slug 状态按 project 分开存 localStorage；每个项目记自己的上次文档
+- [x] 切换后旧 review/doc/selection/compose 不串；doc selector 只含当前项目
+- [x] 通知 chip 保留；项目上下文在标题/breadcrumb 可见
+- [x] 390px 精确视口不回归
+
+### 测试 / 交底
+
+- [x] host 测试覆盖 /projects、按 project 路由、未知 project、legacy 路径
+- [x] model 测试覆盖项目 followup 文本与 projects 归一化
+- [x] 真实 UI 验证：项目切换、文档切换、note save/resolve/delete（测后清理）
+- [x] README / 设计说明 / plan（zyagent）记录；两个仓库都提交
+
+## 非目标（先不做）
+
+- 跨项目聚合 inbox / 搜索
+- 每项目独立 session 绑定或权限隔离
+- 项目自动发现（先手写 projects config）

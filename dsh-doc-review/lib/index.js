@@ -24,17 +24,46 @@ export const name = 'dsh-doc-review'
 const API_PREFIX = '/zyagent-doc-review/api'
 const DEFAULT_REVIEW_SERVER_URL = 'http://100.64.0.1:12627'
 const DEFAULT_REPO_ROOT = '/Users/zhou/workspace/zyagent'
+const DEFAULT_PROJECT_ID = 'zyagent'
+const PROJECT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
 const BODY_LIMIT = 128 * 1024
 const UPSTREAM_TIMEOUT_MS = 12000
 
+function normalizeServerUrl(value, fallback) {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  return (raw === '' ? fallback : raw).replace(/\/+$/, '')
+}
+
 /**
+ * Normalize the optional multi-project config. The old single-project
+ * `reviewServerUrl` + `repoRoot` shape stays valid and becomes project
+ * `zyagent`.
  * @param {Record<string, unknown>} [config]
- * @returns {string}
+ * @returns {Array<{id: string, label: string, reviewServerUrl: string, repoRoot: string}>}
  */
-function normalizeBaseUrl(config) {
-  const raw = config && typeof config.reviewServerUrl === 'string' ? config.reviewServerUrl.trim() : ''
-  if (raw === '') return DEFAULT_REVIEW_SERVER_URL
-  return raw.replace(/\/+$/, '')
+export function normalizeProjects(config) {
+  const source = config && typeof config === 'object' ? config : {}
+  const fallbackUrl = normalizeServerUrl(source.reviewServerUrl, DEFAULT_REVIEW_SERVER_URL)
+  const fallbackRoot = typeof source.repoRoot === 'string' && source.repoRoot.trim() !== ''
+    ? source.repoRoot.trim()
+    : DEFAULT_REPO_ROOT
+  const raw = Array.isArray(source.projects) ? source.projects : []
+  const projects = []
+  const seen = new Set()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const id = typeof item.id === 'string' ? item.id.trim() : ''
+    if (!PROJECT_ID_RE.test(id) || seen.has(id)) continue
+    seen.add(id)
+    const label = typeof item.label === 'string' && item.label.trim() !== '' ? item.label.trim() : id
+    const reviewServerUrl = normalizeServerUrl(item.reviewServerUrl, fallbackUrl)
+    const repoRoot = typeof item.repoRoot === 'string' && item.repoRoot.trim() !== ''
+      ? item.repoRoot.trim()
+      : fallbackRoot
+    projects.push({ id, label, reviewServerUrl, repoRoot })
+  }
+  if (projects.length > 0) return projects
+  return [{ id: DEFAULT_PROJECT_ID, label: 'zyagent', reviewServerUrl: fallbackUrl, repoRoot: fallbackRoot }]
 }
 
 function isSlug(value) {
@@ -180,7 +209,7 @@ async function notifySession(ctx, sessionId, input) {
   }
 }
 
-async function createNote(ctx, response, reviewServerUrl, repoRoot, slug, request) {
+async function createNote(ctx, response, project, slug, request) {
   let body
   try { body = await readJsonBody(request) } catch (error) {
     sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
@@ -208,7 +237,7 @@ async function createNote(ctx, response, reviewServerUrl, repoRoot, slug, reques
   let upstream
   try {
     upstream = await fetchReview(
-      reviewServerUrl,
+      project.reviewServerUrl,
       '/api/reviews/' + encodeURIComponent(slug) + '/notes',
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
     )
@@ -226,9 +255,40 @@ async function createNote(ctx, response, reviewServerUrl, repoRoot, slug, reques
 
   const note = upstream.data.note
   const notification = sessionId
-    ? await notifySession(ctx, sessionId, { slug, note, repoRoot })
+    ? await notifySession(ctx, sessionId, {
+      slug,
+      note,
+      repoRoot: project.repoRoot,
+      projectId: project.id,
+      projectLabel: project.label,
+    })
     : { attempted: false, ok: false, reason: 'no-session-context' }
   sendJson(response, 201, { ...upstream.data, notify: notification })
+}
+
+async function summarizeProject(project) {
+  const base = { id: project.id, label: project.label }
+  try {
+    const upstream = await fetchReview(project.reviewServerUrl, '/api/reviews')
+    if (upstream.data === undefined) {
+      return { ...base, docs: [], open: 0, total: 0, error: 'invalid-review-server-response' }
+    }
+    if (upstream.status < 200 || upstream.status >= 300 || upstream.data.ok === false) {
+      const message = (upstream.data && (upstream.data.error || upstream.data.detail)) || ('HTTP ' + upstream.status)
+      return { ...base, docs: [], open: 0, total: 0, error: String(message) }
+    }
+    const data = addStandaloneUrls(upstream.data, project.reviewServerUrl)
+    const docs = Array.isArray(data.docs) ? data.docs : []
+    return {
+      ...base,
+      docs,
+      total: docs.length,
+      open: docs.reduce((sum, row) => sum + (Number(row.open) || 0), 0),
+      error: null,
+    }
+  } catch (error) {
+    return { ...base, docs: [], open: 0, total: 0, error: String((error && error.message) || error) }
+  }
 }
 
 async function route(ctx, options, request, response) {
@@ -246,37 +306,65 @@ async function route(ctx, options, request, response) {
     return
   }
   const method = String(request.method || 'GET').toUpperCase()
-  const { reviewServerUrl, repoRoot } = options
+  const { projects } = options
+  const defaultProject = projects[0]
+
+  if (segments.length === 1 && segments[0] === 'projects') {
+    if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    const summaries = await Promise.all(projects.map((project) => summarizeProject(project)))
+    sendJson(response, 200, { ok: true, projects: summaries })
+    return
+  }
 
   if (segments.length === 1 && segments[0] === 'inbox') {
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
-    await proxyGet(response, reviewServerUrl, '/api/reviews/inbox' + url.search)
+    await proxyGet(response, defaultProject.reviewServerUrl, '/api/reviews/inbox' + url.search)
     return
   }
 
-  if (segments[0] !== 'docs') { sendJson(response, 404, { ok: false, error: 'not-found' }); return }
+  let project
+  let docSegments
+  if (segments[0] === 'projects') {
+    if (segments.length < 2) { sendJson(response, 404, { ok: false, error: 'unknown-project' }); return }
+    project = projects.find((entry) => entry.id === segments[1])
+    if (!project) { sendJson(response, 404, { ok: false, error: 'unknown-project' }); return }
+    const tail = segments.slice(2)
+    if (tail.length === 1 && tail[0] === 'inbox') {
+      if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+      await proxyGet(response, project.reviewServerUrl, '/api/reviews/inbox' + url.search)
+      return
+    }
+    if (tail[0] !== 'docs') { sendJson(response, 404, { ok: false, error: 'not-found' }); return }
+    docSegments = tail.slice(1)
+  } else if (segments[0] === 'docs') {
+    project = defaultProject
+    docSegments = segments.slice(1)
+  } else {
+    sendJson(response, 404, { ok: false, error: 'not-found' })
+    return
+  }
 
-  if (segments.length === 1) {
+  const reviewServerUrl = project.reviewServerUrl
+
+  if (docSegments.length === 0) {
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
-    try {
-      const upstream = await fetchReview(reviewServerUrl, '/api/reviews')
-      if (upstream.data === undefined) { upstreamInvalid(response, upstream); return }
-      sendJson(response, upstream.status, addStandaloneUrls(upstream.data, reviewServerUrl))
-    } catch (error) { upstreamUnreachable(response, error) }
+    const summary = await summarizeProject(project)
+    if (summary.error) { sendJson(response, 502, { ok: false, error: 'review-server-unreachable', detail: summary.error }); return }
+    sendJson(response, 200, { ok: true, docs: summary.docs, total: summary.total, open: summary.open })
     return
   }
 
-  const slug = segments[1]
+  const slug = docSegments[0]
   if (!isSlug(slug)) { sendJson(response, 400, { ok: false, error: 'invalid-doc-slug' }); return }
   const encodedSlug = encodeURIComponent(slug)
 
-  if (segments.length === 2) {
+  if (docSegments.length === 1) {
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     await proxyGet(response, reviewServerUrl, '/api/reviews/' + encodedSlug)
     return
   }
 
-  if (segments.length === 3 && segments[2] === 'document') {
+  if (docSegments.length === 2 && docSegments[1] === 'document') {
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     try {
       const upstream = await fetchReview(reviewServerUrl, '/review/' + encodedSlug)
@@ -287,6 +375,7 @@ async function route(ctx, options, request, response) {
       const doc = prepareDocument(upstream.text)
       sendJson(response, 200, {
         ok: true,
+        projectId: project.id,
         slug,
         title: doc.title || slug,
         html: doc.html,
@@ -298,24 +387,24 @@ async function route(ctx, options, request, response) {
     return
   }
 
-  if (segments.length === 3 && segments[2] === 'notes') {
+  if (docSegments.length === 2 && docSegments[1] === 'notes') {
     if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
-    await createNote(ctx, response, reviewServerUrl, repoRoot, slug, request)
+    await createNote(ctx, response, project, slug, request)
     return
   }
 
-  if (segments.length === 4 && segments[2] === 'notes') {
+  if (docSegments.length === 3 && docSegments[1] === 'notes') {
     if (method !== 'DELETE') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     await proxyWrite(
       response,
       reviewServerUrl,
-      '/api/reviews/' + encodedSlug + '/notes/' + encodeURIComponent(segments[3]),
+      '/api/reviews/' + encodedSlug + '/notes/' + encodeURIComponent(docSegments[2]),
       { method: 'DELETE' },
     )
     return
   }
 
-  if (segments.length === 5 && segments[2] === 'notes' && segments[4] === 'status') {
+  if (docSegments.length === 4 && docSegments[1] === 'notes' && docSegments[3] === 'status') {
     if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     let body
     try { body = await readJsonBody(request) } catch (error) {
@@ -325,7 +414,7 @@ async function route(ctx, options, request, response) {
     await proxyWrite(
       response,
       reviewServerUrl,
-      '/api/reviews/' + encodedSlug + '/notes/' + encodeURIComponent(segments[3]) + '/status',
+      '/api/reviews/' + encodedSlug + '/notes/' + encodeURIComponent(docSegments[2]) + '/status',
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: body.status }) },
     )
     return
@@ -344,10 +433,7 @@ export function apply(ctx, config = {}) {
     console.warn('[dsh-doc-review] webServer.register unavailable; no review API registered')
     return
   }
-  const reviewServerUrl = normalizeBaseUrl(config)
-  const repoRoot = typeof config.repoRoot === 'string' && config.repoRoot.trim() !== ''
-    ? config.repoRoot.trim()
-    : DEFAULT_REPO_ROOT
+  const projects = normalizeProjects(config)
 
   // No `auth` value: the webServer default is `required`, so only a live DSH
   // Peer (the authenticated WebUI session or its LAN/Tailscale proxy) can call
@@ -356,11 +442,12 @@ export function apply(ctx, config = {}) {
     kind: 'prefix',
     path: API_PREFIX,
     auth: 'required',
-    handler: (request, response) => route(ctx, { reviewServerUrl, repoRoot }, request, response).catch((error) => {
+    handler: (request, response) => route(ctx, { projects }, request, response).catch((error) => {
       console.warn('[dsh-doc-review] API handler failed:', error)
       sendJson(response, 500, { ok: false, error: 'internal-error' })
     }),
   }), 'dsh-doc-review: authenticated review API')
 
-  console.log(`[dsh-doc-review] UI API ready at ${API_PREFIX} -> ${reviewServerUrl}`)
+  console.log(`[dsh-doc-review] UI API ready at ${API_PREFIX} -> ${projects
+    .map((project) => `${project.id} (${project.reviewServerUrl})`).join(', ')}`)
 }

@@ -2,14 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 
-import { apply } from '../lib/index.js'
+import { apply, normalizeProjects } from '../lib/index.js'
 import { consumeLegacyNotify } from '../lib/model.js'
 
 const SLUG = 'ui-data-foundation'
 const LIVE = 'session-live'
 const HTML = '<!doctype html><html><head><title>Review</title><style>.doc h1{color:red}:root{--bg:#fff}</style></head><body><article class="doc"><h1>Hello</h1></article><script>window.__DOC_REVIEW__={};</script></body></html>'
 
-function makeHarness() {
+function makeHarness(config = { reviewServerUrl: 'http://review.test', repoRoot: '/repo' }) {
   const routes = new Map()
   const followups = []
   const ctx = {
@@ -31,7 +31,7 @@ function makeHarness() {
     },
     effect(fn) { return fn() },
   }
-  apply(ctx, { reviewServerUrl: 'http://review.test', repoRoot: '/repo' })
+  apply(ctx, config)
   const route = routes.get('/zyagent-doc-review/api')
   assert.ok(route, 'API route registered')
   return { route, followups }
@@ -64,8 +64,8 @@ function installFetch(t, responders) {
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input))
     const body = init.body ? JSON.parse(String(init.body)) : undefined
-    calls.push({ pathname: url.pathname, method: String(init.method || 'GET').toUpperCase(), body })
-    const responder = responders(url.pathname, init, body)
+    calls.push({ pathname: url.pathname, host: url.host, method: String(init.method || 'GET').toUpperCase(), body })
+    const responder = responders(url.pathname, init, body, url)
     if (responder === undefined) throw new Error('unexpected fetch ' + url.pathname)
     return new Response(JSON.stringify(responder.body), {
       status: responder.status ?? 200,
@@ -204,6 +204,133 @@ test('the docs list adds a standalone fallback URL', async (t) => {
   assert.equal(response.status, 200)
   const payload = JSON.parse(response.body)
   assert.equal(payload.docs[0].standaloneUrl, 'http://review.test/review/' + SLUG)
+})
+
+test('normalizeProjects keeps the legacy single-project config and validates multi-project entries', () => {
+  const legacy = normalizeProjects({ reviewServerUrl: 'http://review.test/', repoRoot: '/repo' })
+  assert.equal(legacy.length, 1)
+  assert.deepEqual(legacy[0], {
+    id: 'zyagent',
+    label: 'zyagent',
+    reviewServerUrl: 'http://review.test',
+    repoRoot: '/repo',
+  })
+
+  const projects = normalizeProjects({
+    projects: [
+      { id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test/', repoRoot: '/a' },
+      { id: 'dsh-plugin-pack', reviewServerUrl: 'http://b.test/' },
+      { id: 'bad id', reviewServerUrl: 'http://bad.test' },
+      { id: 'zyagent', label: 'duplicate', reviewServerUrl: 'http://dup.test' },
+    ],
+  })
+  assert.deepEqual(projects.map((project) => project.id), ['zyagent', 'dsh-plugin-pack'])
+  assert.equal(projects[1].label, 'dsh-plugin-pack')
+  assert.equal(projects[1].reviewServerUrl, 'http://b.test')
+
+  const fallback = normalizeProjects({ projects: [{ id: 'bad id' }] })
+  assert.equal(fallback[0].id, 'zyagent')
+  assert.equal(fallback[0].reviewServerUrl, 'http://100.64.0.1:12627')
+})
+
+test('projects summary lists every project and isolates a dead review server', async (t) => {
+  const { route } = makeHarness({
+    projects: [
+      { id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/a' },
+      { id: 'dsh-plugin-pack', label: 'dsh-plugin-pack', reviewServerUrl: 'http://b.test', repoRoot: '/b' },
+      { id: 'down', label: 'down', reviewServerUrl: 'http://down.test', repoRoot: '/d' },
+    ],
+  })
+  const calls = installFetch(t, (pathname, _init, _body, url) => {
+    if (pathname !== '/api/reviews') return undefined
+    if (url.host === 'a.test') {
+      return { status: 200, body: { ok: true, docs: [{ slug: SLUG, title: 'A', notes: 1, open: 1, url: '/review/' + SLUG }] } }
+    }
+    if (url.host === 'b.test') {
+      return { status: 200, body: { ok: true, docs: [{ slug: 'todo', title: 'TODO', notes: 2, open: 0, url: '/review/todo' }] } }
+    }
+    if (url.host === 'down.test') throw new Error('down.test refused')
+    return undefined
+  })
+
+  const response = await call(route, { url: '/zyagent-doc-review/api/projects' })
+  assert.equal(response.status, 200)
+  const payload = JSON.parse(response.body)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.projects.length, 3)
+
+  const zyagent = payload.projects.find((project) => project.id === 'zyagent')
+  assert.equal(zyagent.open, 1)
+  assert.equal(zyagent.total, 1)
+  assert.equal(zyagent.docs[0].standaloneUrl, 'http://a.test/review/' + SLUG)
+
+  const pack = payload.projects.find((project) => project.id === 'dsh-plugin-pack')
+  assert.equal(pack.open, 0)
+  assert.equal(pack.docs[0].slug, 'todo')
+
+  const down = payload.projects.find((project) => project.id === 'down')
+  assert.equal(down.docs.length, 0)
+  assert.match(down.error, /down\.test refused/)
+  assert.equal(calls.length, 3)
+})
+
+test('project-scoped document routes use that project server; unknown projects are rejected', async (t) => {
+  const { route } = makeHarness({
+    projects: [
+      { id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/a' },
+      { id: 'pack', label: 'pack', reviewServerUrl: 'http://b.test', repoRoot: '/b' },
+    ],
+  })
+  const calls = installFetch(t, (pathname, _init, _body, url) => {
+    if (pathname === '/api/reviews') {
+      return { status: 200, body: { ok: true, docs: [{ slug: 'todo', title: 'TODO', notes: 0, open: 0 }] } }
+    }
+    if (url.host === 'b.test' && pathname === '/api/reviews/todo') {
+      return { status: 200, body: { ok: true, doc: 'todo', notes: [] } }
+    }
+    return undefined
+  })
+
+  let response = await call(route, { url: '/zyagent-doc-review/api/projects/pack/docs/todo' })
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(response.body).doc, 'todo')
+  assert.equal(calls.at(-1).host, 'b.test')
+
+  response = await call(route, { url: '/zyagent-doc-review/api/projects/pack/docs' })
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(response.body).docs[0].slug, 'todo')
+
+  const before = calls.length
+  response = await call(route, { url: '/zyagent-doc-review/api/projects/nope/docs/todo' })
+  assert.equal(response.status, 404)
+  assert.equal(JSON.parse(response.body).error, 'unknown-project')
+  assert.equal(calls.length, before, 'unknown project is rejected before any upstream fetch')
+})
+
+test('a project-scoped note followup names the project and its repo root', async (t) => {
+  const { route, followups } = makeHarness({
+    projects: [
+      { id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: '/repo/zyagent' },
+      { id: 'pack', label: 'dsh-plugin-pack', reviewServerUrl: 'http://b.test', repoRoot: '/repo/pack' },
+    ],
+  })
+  installFetch(t, (pathname, _init, _body, url) => {
+    if (url.host === 'b.test' && pathname === '/api/reviews/todo/notes') {
+      return { status: 201, body: { ok: true, note: { id: 'n-p', quote: 'Q', text: 'T', status: 'open' } } }
+    }
+    return undefined
+  })
+
+  const response = await call(route, {
+    method: 'POST',
+    url: '/zyagent-doc-review/api/projects/pack/docs/todo/notes',
+    body: { quote: 'Q', start: 1, end: 2, text: 'T', sessionId: LIVE },
+  })
+  assert.equal(response.status, 201)
+  assert.equal(followups.length, 1)
+  const text = followups[0].content[0].text
+  assert.match(text, /项目: dsh-plugin-pack/)
+  assert.match(text, /--root \/repo\/pack inbox --json/)
 })
 
 test('the legacy notify route stays silent for a claimed UI note and follows up unclaimed notes', async () => {

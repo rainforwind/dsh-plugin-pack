@@ -8,10 +8,14 @@ zyagent repository; this bundle only adds the DSH WebUI entry and its
 authenticated Host proxy.
 
 A global sidebar entry (`文档 Review`) opens a native DSH main-panel page. The
-page lists `docs/architecture/review/*.html`, renders the chosen document, and
-lets a reviewer select text to create an anchored note. Notes can be filtered,
-jumped to, resolved/reopened, and deleted. Saving a note wakes the DSH session
-that is currently retained by the main view.
+page first has a **Review Center** (project cards with document / open-note
+counts); choosing a project restricts the Document select to that project's
+`docs/architecture/review/*.html`. The active project and document are always
+visible in the top bar (`All projects` / `Project` / `Document`). Each project
+remembers its last document in localStorage, and switching a project clears old
+selection / compose / notes state so notes cannot cross projects. Notes can be
+filtered, jumped to, resolved/reopened, and deleted. Saving a note wakes the DSH
+session that is currently retained by the main view.
 
 This is the primary review entry, including through `dsh-lan-proxy` on a
 phone. The standalone `tools/doc_review/server.py` page stays available for
@@ -53,13 +57,18 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/docs` | review document list + counts, plus a `standaloneUrl` per row |
-| GET | `/docs/<slug>` | one review's notes (`/api/reviews/<slug>`) |
-| GET | `/docs/<slug>/document` | rendered fragment: scoped CSS + HTML + `reviewable` |
-| POST | `/docs/<slug>/notes` | body = note fields + optional `sessionId`; saves and wakes that session |
-| POST | `/docs/<slug>/notes/<id>/status` | `{status:'open'|'resolved'}` |
-| DELETE | `/docs/<slug>/notes/<id>` | delete a note |
-| GET | `/inbox?status=open` | all notes for agents/UI |
+| GET | `/projects` | every configured project with its docs, `open`/`total` counts, and per-project `error` if that review server is down |
+| GET | `/projects/<pid>/docs` | that project's review document list + counts + `standaloneUrl` |
+| GET | `/projects/<pid>/docs/<slug>` | one review's notes (`/api/reviews/<slug>` on that project's server) |
+| GET | `/projects/<pid>/docs/<slug>/document` | rendered fragment: scoped CSS + HTML + `reviewable` |
+| POST | `/projects/<pid>/docs/<slug>/notes` | note fields + optional `sessionId`; saves and wakes that session |
+| POST | `/projects/<pid>/docs/<slug>/notes/<id>/status` | `{status:'open'|'resolved'}` |
+| DELETE | `/projects/<pid>/docs/<slug>/notes/<id>` | delete a note |
+| GET | `/projects/<pid>/inbox?status=open` | that project's notes for agents/UI |
+
+The old `/docs...` and `/inbox` routes remain as aliases for the first project
+(the legacy single-project config called it `zyagent`). An unknown project id
+answers `404 unknown-project` before any upstream request is made.
 
 `POST .../notes` forwards only the note fields and sets `notify:false` on the
 standalone server. That prevents the process-wide `DOC_REVIEW_SESSION_ID`
@@ -125,15 +134,23 @@ the plugin's row config.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `reviewServerUrl` | `http://100.64.0.1:12627` | standalone review server the Host calls |
-| `repoRoot` | `/Users/zhou/workspace/zyagent` | zyagent checkout mentioned in the followup text |
+| `projects` | `zyagent` at `12627`, `dsh-plugin-pack` at `12628` | list of `{id, label, reviewServerUrl, repoRoot}`; ids must match `[A-Za-z0-9][A-Za-z0-9_-]{0,31}` and stay unique |
+| `reviewServerUrl` | `http://100.64.0.1:12627` | legacy single-project fallback; also fills a project entry that omits this field |
+| `repoRoot` | `/Users/zhou/workspace/zyagent` | legacy fallback; the followup text says which project and passes `--root <repoRoot>` to the CLI |
 
-Without a `config` block the same defaults apply in code.
+Without a `config` block the code falls back to the same single `zyagent`
+project. `cordis.patch.yml` is the multi-project default: one review server per
+project (`server.py --root <repoRoot> --port <port>`) is enough for v1; a
+project whose server is down only shows its own error card in the Review Center.
 
 ## Verification
 
 - `node --test test/*.test.mjs` — model, CSS scoping, and host-route tests
   against a stub review server (no writes to `docs/reviews`).
+- Multi-project coverage: `normalizeProjects` validation / legacy fallback,
+  `/projects` summaries (including one dead server not failing the others),
+  project-scoped doc routes / unknown-project 404, and the project-labelled
+  followup text with `--root`.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -146,6 +163,10 @@ Without a `config` block the same defaults apply in code.
   check `cordis_inspect` Slots for `doc-review` in `sidebar.panellist` and
   `main`. The authenticated API answers 401/503 without a DSH Peer; the page
   calls it with the browser's DSH cookie.
+- Live multi-project: switch Project between `zyagent` (4 docs) and
+  `dsh-plugin-pack` (the TODO document), use the Review Center cards, verify
+  each project restores its own last document, then save a note on the
+  dsh-plugin-pack TODO and delete it again. Both 1454px and 390×844 views pass.
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.
