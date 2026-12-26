@@ -74,7 +74,7 @@ test('scopeCss scopes roots and selectors, recurses media, drops dark block, kee
 })
 
 test('the real review document scopes without unbalanced braces and gets theme overrides', () => {
-  const path = new URL('../../../zyagent/docs/architecture/review/ui-data-foundation-review.html', import.meta.url)
+  const path = new URL('./fixtures/ui-data-foundation-review.html', import.meta.url)
   const page = readFileSync(path, 'utf8')
   const doc = extractDocument(page)
   assert.equal(doc.reviewable, true)

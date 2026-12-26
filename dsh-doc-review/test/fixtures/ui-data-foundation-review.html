@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Design Review · UI 元 slot 与数据 namespace</title>
+<style>
+:root{--bg:#f5f7fb;--panel:#fff;--ink:#172033;--dim:#64748b;--line:#dce3ed;--hair:#ecf0f6;--accent:#1d6bd8;--accent-soft:#e9f1ff;--green:#0b7c5a;--amber:#916200;--code:#f3f5f9;--codeink:#1e3a5f;--radius:14px}
+@media(prefers-color-scheme:dark){:root{--bg:#0d131e;--panel:#151e2d;--ink:#e8eef8;--dim:#94a5ba;--line:#2b3a4e;--hair:#243044;--accent:#7db4ff;--accent-soft:#172a44;--green:#4cd4a5;--amber:#f1ba59;--code:#1b2638;--codeink:#b9d7ff}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:16px}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.68 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.top{position:sticky;top:0;z-index:20;display:flex;gap:12px;align-items:center;padding:10px 22px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--hair)}
+.top .brand{font-weight:700;white-space:nowrap}.top .crumbs{color:var(--dim);font-size:12px}.top .spacer{flex:1}.top .pill{font-size:11px;padding:3px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.hero{padding:38px 22px 12px;max-width:1220px;margin:auto}.hero .kicker{font-size:12px;color:var(--accent);text-transform:uppercase;letter-spacing:.12em;font-weight:700}.hero h1{font-size:clamp(27px,5vw,42px);line-height:1.15;margin:8px 0 12px;letter-spacing:-.02em}.hero p.lead{color:var(--dim);font-size:16px;max-width:830px;margin:0 0 16px}.meta{color:var(--dim);font-size:12px}.metarow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 0}.qcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}.qcard h2{margin:0 0 5px;font-size:15px}.qcard p{margin:0;color:var(--dim);font-size:13px}.qcard pre{margin:9px 0 0;padding:9px 11px;background:var(--code);border-radius:9px;color:var(--codeink);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow:auto}
+.wrap{max-width:1220px;margin:0 auto;padding:8px 22px 80px;display:grid;grid-template-columns:236px minmax(0,1fr);gap:28px}
+.nav{position:sticky;top:68px;align-self:start;max-height:calc(100vh - 90px);overflow:auto;padding-right:8px}
+.nav .nt{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin:8px 8px 6px}
+.nav a{display:block;color:var(--dim);font-size:12px;padding:4px 8px;border-left:2px solid transparent}.nav a:hover{color:var(--accent);text-decoration:none;border-left-color:var(--accent)}.nav a.toc-3{padding-left:18px;font-size:11px;opacity:.8}.nav a.active{color:var(--accent);border-left-color:var(--accent)}
+main{min-width:0}.doc{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px clamp(16px,3vw,36px);box-shadow:0 4px 24px rgba(20,40,70,.05)}
+.doc h1{margin-top:0}.doc h2{font-size:23px;margin:36px 0 10px;padding-top:10px;border-top:1px solid var(--hair);letter-spacing:-.01em}.doc h3{font-size:17px;margin:24px 0 8px}.doc h4{font-size:15px;margin:18px 0 6px}.doc p{margin:9px 0}.doc ul{margin:6px 0;padding-left:1.35em}.doc li{margin:4px 0}.doc li>ul{margin:3px 0}
+.doc code{background:var(--code);color:var(--codeink);border-radius:5px;padding:1px 5px;font:0.9em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.doc pre.code{background:var(--code);border:1px solid var(--hair);border-radius:10px;padding:12px 14px;overflow:auto;line-height:1.55;font-size:12px}
+.doc pre.code code{background:none;padding:0;color:var(--codeink);white-space:pre}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:12px 0}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th{background:var(--code);text-align:left;padding:7px 10px;font-weight:650}.doc td{padding:7px 10px;border-top:1px solid var(--hair);vertical-align:top}.doc tr:nth-child(even) td{background:color-mix(in srgb,var(--code) 38%,transparent)}
+.doc blockquote{margin:12px 0;padding:10px 14px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:0 8px 8px 0}
+.review{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:18px 20px;margin:22px 0 0;box-shadow:0 4px 24px rgba(20,40,70,.05)}
+.review h2{margin:0 0 6px;font-size:21px}.review p{color:var(--dim);font-size:13px;margin:0 0 8px}
+.progress{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim);margin:10px 0 14px}.bar{height:8px;background:var(--hair);border-radius:99px;overflow:hidden;flex:1}.bar i{display:block;height:100%;width:0;background:var(--green);border-radius:99px;transition:width .2s}
+.checks{display:grid;gap:7px}.check{display:flex;gap:9px;align-items:flex-start;padding:8px 10px;border:1px solid var(--hair);border-radius:10px;cursor:pointer;font-size:13px}.check:has(input:checked){background:color-mix(in srgb,var(--green) 9%,transparent);border-color:color-mix(in srgb,var(--green) 45%,var(--line))}.check input{width:18px;height:18px;margin-top:3px;accent-color:var(--green);flex:none}.check span code{font-size:0.9em}
+.review textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px;font:13px/1.5 inherit}
+.review .rfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}.review button{min-height:36px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:0 12px;cursor:pointer}
+.foot{color:var(--dim);font-size:12px;margin-top:18px}.foot code{font-size:11px}
+.mobtoc{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}.mobtoc summary{cursor:pointer;font-weight:650}.mobtoc a{display:block;padding:6px 0;font-size:13px}
+.topbtn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px;color:var(--ink);background:var(--panel);white-space:nowrap}
+@media(max-width:920px){.wrap{display:block;padding:6px 14px 64px}.nav{display:none}.mobtoc{display:block}.hero{padding:26px 14px 8px}.quick{grid-template-columns:1fr}.top{padding:8px 12px}.top .crumbs{display:none}.doc{padding:16px}.review{padding:16px}.doc h2{font-size:21px}.doc h3{font-size:16px}}
+@media print{.top,.nav,.mobtoc,.review,.hero .quick{display:none}.wrap{display:block;padding:0}.doc{border:0;box-shadow:none;padding:0}.hero{padding:0 0 12px}.hero h1{font-size:30px}a{color:inherit}}
+</style>
+</head>
+<body>
+<div class="top"><span class="brand">zyagent · Design Review</span><span class="crumbs">/ docs / architecture / UI 元 slot 与数据基础设施</span><span class="spacer"></span><a class="topbtn" href="../UI-DATA-FOUNDATION-DESIGN-2026-12-26.md">Markdown 原稿</a><span class="pill">Draft v0.5</span></div>
+<header class="hero" id="top">
+  <div class="kicker">Design review · 2026-12-26</div>
+  <h1>UI 元 slot 与<br>数据 namespace 基础设计</h1>
+  <p class="lead">递归的 UI meta-slot + 默认隔离、显式共享的组件数据层。给页面/布局/聊天块同一套扩展原语，让组件不再直接拿 raw 文件系统。</p>
+  <div class="metarow"><span class="meta">状态：<strong>设计稿，待 review</strong></span><span class="meta">·</span><span class="meta">修订 v0.5 · route 规范化</span><span class="meta">·</span><span class="meta">先看 §2、§4、§7</span></div>
+  <div class="quick">
+    <div class="qcard"><h2>UI · 递归 slot</h2><p>一个 root map slot，key 就是页面 path；页面自声明 layout 子 slot，继续向下。</p><pre>web.host  map&lt;path, Page&gt;
+  "/admin/plugins" → Page
+      ├─ page.header (list)
+      ├─ page.main   (single) ← plugin entry
+      └─ page.sidebar (list)</pre></div>
+    <div class="qcard"><h2>Data · namespace + port</h2><p>默认只读写自己的 namespace；跨组件共享必须显式导出为带权限的 DataPort。</p><pre>address = (scope, namespace, key)
+get(key) → {value, version}
+put(key, value, expectedVersion?)
+watch(prefix, afterSeq) → seq events</pre></div>
+  </div>
+</header>
+<div class="wrap">
+<nav class="nav" aria-label="目录"><div class="nt">本页目录</div><a class="toc-2" href="#sec-2">1. 设计目标与非目标</a><a class="toc-2" href="#sec-3">2. UI 基础：meta-slot 模型</a><a class="toc-2" href="#sec-13">3. UI slot 的注册/发布协议（最小）</a><a class="toc-2" href="#sec-14">4. 数据基础：namespace / scope / 协议</a><a class="toc-2" href="#sec-24">5. 与现有实现的映射</a><a class="toc-2" href="#sec-25">6. 分期 / POC 顺序</a><a class="toc-2" href="#sec-26">7. 待决问题（需要 review）</a><a class="toc-2" href="#sec-27">8. 参考</a><div class="nt" style="margin-top:14px">Review</div><a href="#review-checks">12 项待决 ✓</a></nav>
+<main>
+<details class="mobtoc"><summary>目录</summary><a class="toc-2" href="#sec-2">1. 设计目标与非目标</a><a class="toc-2" href="#sec-3">2. UI 基础：meta-slot 模型</a><a class="toc-2" href="#sec-13">3. UI slot 的注册/发布协议（最小）</a><a class="toc-2" href="#sec-14">4. 数据基础：namespace / scope / 协议</a><a class="toc-2" href="#sec-24">5. 与现有实现的映射</a><a class="toc-2" href="#sec-25">6. 分期 / POC 顺序</a><a class="toc-2" href="#sec-26">7. 待决问题（需要 review）</a><a class="toc-2" href="#sec-27">8. 参考</a></details>
+<article class="doc">
+<h1 id="sec-1">UI 元 slot 与数据 namespace 基础设计（Draft v0.5，2026-12-26）</h1>
+<p>&gt; v0.2 修订（2026-12-26）：按 review 反馈，删除 SlotAddress 全路径概念；改为 SlotRef 语义依赖 + scope/namespace 命名解析 + 无匹配/歧义时加载时 slot binding（见 §2.6）。 &gt; &gt; v0.3 修订（2026-12-26）：review 决定 <strong>slot 名不带版本号</strong>；不做 slot 版本协商/多版本并存。contract 不兼容仍按 §2.6 的 contract 规则拒绝。 &gt; &gt; v0.4 修订（2026-12-26）：<code>web.host</code> 支持 <code>:param</code> route 参数并明确匹配优先级；澄清 &gt; <code>title</code> 只是显示元数据、不参与路由也不要求唯一（之前“页面 title 冲突”的提法作废）。</p>
+<p>&gt; v0.5 修订（2026-12-26）：经主流框架调研定下 v1 route pattern 规范化：忽略尾斜杠、 &gt; 大小写敏感、分段 percent-decode、prefix 归宿主 basePath；optional/wildcard/正则暂不支持。 &gt; 见 §2.3 与 <a href="../ROUTE-PATTERN-RESEARCH-2026-12-26.md">调研记录</a>。</p>
+<p>状态：<strong>设计稿，待 review</strong>；是 <a href="../PLUGIN-MECHANISM-DESIGN-2026-12-24.md">插件机制设计 v0.1</a> 与 <a href="../CHAT-ORCHESTRATION-PLUGIN-UI-DESIGN-2026-12-26.md">Chat/编排插件化设计 v0.1</a> 的下沉基础层。 这里定义的不是某个页面或某个插件的 API，而是所有 UI 和数据共享都使用的最小原语。</p>
+<p>一句话模型：</p>
+<ul>
+<li><strong>UI = 递归的 slot 树。</strong> 每个 slot 是一个带门类和契约的扩展点；owner 声明 slot， 插件向 slot 插入 entry；entry 自己又可以声明下一层 slots。Web host 最底层就是一个 <code>map&lt;path, Page&gt;</code> 的 root slot，path 就是页面 key。
+</li>
+<li><strong>Data = 带 scope 的命名空间文档。</strong> 每个组件默认只读写自己的 namespace； 跨组件共享必须显式导出为 DataPort（读/写/订阅权限）后经宿主仲裁，不用 raw 文件路径。
+</li></ul>
+<hr>
+<h2 id="sec-2">1. 设计目标与非目标</h2>
+<p><strong>目标</strong></p>
+<ol>
+<li>任何 UI（Web 页面、页面布局、聊天块、设置块）都能用同一套 slot 机制叠加， 不需要给每种扩展写第二套插件 API。
+</li>
+<li>页面/组件能定义自己的布局并继续提供子 slots，形成真正的“UI 插件树”。
+</li>
+<li>组件数据默认隔离；跨组件数据访问有版本化、可订阅、可授权的基础协议； 应用组件通常不再拿 raw 文件系统能力。
+</li>
+<li>GUI 与 headless/TUI 都建立在同一语义模型上：TUI 可以不渲染 Web 组件，但能用 schema/语义 fallback。
+</li>
+<li>slot 与 data 的生命周期都绑定到插件 fiber/effect，卸载即回收，无孤儿贡献/授权。
+</li></ol>
+<p><strong>非目标（首版）</strong></p>
+<ul>
+<li>不实现完整的 HTML/CSS 沙箱或插件市场。
+</li>
+<li>不是通用关系数据库；首版是 JSON 文档 + schemas，不做 SQL。
+</li>
+<li>不承诺所有数据操作都可以跨 namespace 原子事务（见 §4.7）。
+</li>
+<li>不让 slot/data 绕开 WIT import 的权限：slot 贡献不是权限边界。
+</li></ul>
+<hr>
+<h2 id="sec-3">2. UI 基础：meta-slot 模型</h2>
+<h3 id="sec-4">2.1 核心对象</h3>
+<div class="tablewrap"><table><thead><tr><th>对象</th><th>含义</th></tr></thead><tbody><tr><td><strong>Surface</strong></td><td>一种渲染目标：<code>web</code>、<code>tui</code>（未来可加其他）。每个 surface 有一个 root slot。</td></tr><tr><td><strong>Slot</strong></td><td>一个具名扩展点。owners（宿主或某个 entry）声明它，规定 kind、entry contract、props、scope。</td></tr><tr><td><strong>SlotEntry</strong></td><td>向 slot 插入的一项贡献。有 id/key、顺序、component/descriptor、可选的子 slot 声明。</td></tr><tr><td><strong>SlotDecl</strong></td><td>slot 的声明：<code>{name, kind, contract, owner, ...}</code>。只有 owner 可声明。</td></tr><tr><td><strong>SlotRef</strong></td><td>插件对某个 slot 的<strong>逻辑依赖</strong>：<code>{name, scope?, contract?}</code>。不是位置、不是路径。</td></tr></tbody></table></div>
+<h3 id="sec-5">2.2 slot 的 kind（首版最小集）</h3>
+<div class="tablewrap"><table><thead><tr><th>kind</th><th>语义</th><th>entry 键</th><th>例子</th></tr></thead><tbody><tr><td><code>single</code></td><td>一个位置最多一个可见 entry</td><td>不需要（entry id 仅诊断）</td><td>页面主内容、页面 frame</td></tr><tr><td><code>list</code></td><td>有序列表，按 <code>order</code> 再按注册序</td><td>必填 <code>id</code></td><td>header actions、footer</td></tr><tr><td><code>map</code></td><td>外部提供的 key → entry（key 是轴心）</td><td>必填 <code>key</code></td><td><code>web.host</code> 的 path→Page；chat block by event kind</td></tr></tbody></table></div>
+<p>后续可以按 DSH 的 model 增加 <code>keyed</code>（owner 提供 key 的 lookup）、<code>chain</code>、<code>hoc</code>； 首版不需要这一堆；<code>map</code> 已覆盖“按 path 插页面”的基础诉求，足够 POC。</p>
+<ul>
+<li><code>single</code> 没有 entry 时 owner 可指定 fallback。
+</li>
+<li>同 key 再插入：首版 <strong>报冲突</strong>，不静默覆盖。想替换要考虑 future 的 priority/explicit override 机制；否则会造成“后安装的插件悄悄盖住内置页”。
+</li>
+<li><code>list</code> 排序稳定：<code>order</code> 数值小者在前，同 order 按注册顺序/entry id 字典序。
+</li>
+<li>slot kind、entry contract 类型、owner props schema 都是 slot 声明的一部分；contributor 不能自己改。
+</li></ul>
+<h3 id="sec-6">2.3 root：Web host 就是一个 map slot</h3>
+<pre class="code" data-lang="text"><code>web.host  (root, map&lt;route pattern, WebPage&gt;)
+ ├─ &quot;/admin/plugins&quot; → PluginsPage (entry id = route pattern; owner = app/admin)
+ │     declares: page.header (list), page.main (single), page.sidebar (list)
+ │     page.main
+ │       ├─ &quot;summary&quot; → PluginSummaryWidget   (list entry from another plugin)
+ │       └─ ...
+ │     page.header
+ │       └─ &quot;reload&quot; → RefreshButton
+ └─ &quot;/chat/:sessionId&quot; → ChatPage   (params: {sessionId})
+       declares: chat.transcript (list), chat.composer.actions (list), ...</code></pre>
+<ul>
+<li><strong>root slot 是唯一固定的扩展点</strong>：<code>web.host</code> 是 <code>map</code>，key 是规范化后的 <strong>route pattern</strong>（例如 <code>/chat/:sessionId</code>）；host 用 route matcher 对 URL 匹配。
+</li>
+<li><strong>route 参数</strong>：v1 支持单个路径段的 <code>:name</code>（必选，例如 <code>/chat/:sessionId</code>）。 query/hash 不属于 pattern；匹配出的值 decode 后作为 <code>route.params</code> 传给该 Page 的 上下文/frame 与子 slots。optional 段、通配符 <code>*</code>、正则 constraint 暂不支持——主流框架 的语法和默认值差异大，等有真实页面需求时再单独设计扩展。
+</li>
+<li><strong>route 规范化（v1，经 2026-12-26 调研）</strong>：
+<ul>
+<li>匹配时忽略末尾 <code>/</code>（root 除外）；<code>/foo</code> 与 <code>/foo/</code> 等价且注册算冲突，生成链接的 canonical form 不带尾斜杠。v1 不做 HTTP redirect。
+</li>
+<li>path 大小写敏感（不做 lowercase）；pattern 用解码后的文本表达。
+</li>
+<li>先按原始 URL path 的 <code>/</code> 分段，再逐段 percent-decode 一次后匹配并填参数； <code>%2F</code> 只成为参数值里的 <code>/</code>，不再重新分段；非法编码 → 400。
+</li>
+<li>部署 prefix 是宿主级 <code>basePath</code>（先剥 prefix 再匹配），不进入 route pattern，不进入 <code>SlotRef</code>；v1 不做 per-page hidden prefix。
+</li>
+<li>参考：<a href="../ROUTE-PATTERN-RESEARCH-2026-12-26.md">ROUTE-PATTERN-RESEARCH-2026-12-26.md</a>。
+</li></ul>
+</li>
+<li><strong>匹配优先级</strong>：同一个 URL 被多个 pattern 匹配时，逐段比较，静态字面段比动态段更 具体者优先（<code>/chat/new</code> 优先于 <code>/chat/:sessionId</code>）；同具体度的结构等价 pattern 视为注册冲突，不按加载顺序选。同一个 canonical route pattern 只能有一个 Page entry。
+</li>
+<li><strong>title 不是路由 key，也不要求唯一</strong>：两个 Page 可以共用显示名；如果导航需要稳定 identity，用 route pattern/entry id，不用 title。这里没有“title 冲突”的特殊规则。
+</li>
+<li>一个 route pattern 对应一个 Page entry。Page 是一个 <code>WebPage</code> 契约值：包含页面组件/描述、 title、可选访问条件、以及它声明的一组 <strong>布局 slots</strong>。
+</li>
+<li><strong>页面定义自己的动态框架</strong>：Page 的 frame 可以是响应式布局，可依据数据/路由 动态渲染子区域，但每个区域是通过已声明的 slot 来延展；其他插件不能直接改 Page DOM，只能向这些 slot 插入 entry。
+</li>
+<li>页面退出/卸载：该 page entry 删除后，它声明的子 slots 及其中全部 entries 一起消失 （递归清理）。它所在的 external route 变回 404/fallback。
+</li></ul>
+<h3 id="sec-7">2.4 <code>web.host</code> Page 的契约草图</h3>
+<pre class="code" data-lang="jsonc"><code>// 一个 Page contribution 的语义描述（实现可用 TS 类型或 JSON Schema）
+{
+  &quot;entry&quot;: &quot;/admin/plugins&quot;,            // map key = canonical route pattern（支持 :param）
+  &quot;title&quot;: &quot;插件管理&quot;,
+  &quot;route&quot;: &quot;/admin/plugins&quot;,
+  &quot;frame&quot;: {                            // 页面自定框架/布局；可动态
+    &quot;component&quot;: &quot;ui.js#PluginsPage&quot;,
+    &quot;slots&quot;: {
+      &quot;header&quot;:   { &quot;kind&quot;: &quot;list&quot; },
+      &quot;main&quot;:     { &quot;kind&quot;: &quot;single&quot;, &quot;fallback&quot;: &quot;schema&quot; },
+      &quot;sidebar&quot;:  { &quot;kind&quot;: &quot;list&quot; }
+    }
+  }
+}</code></pre>
+<ul>
+<li>组件实现拿到一个 <code>slot renderer</code>（如 <code>renderSlot(slotRef, props?)</code>）以及本 page 的 props/store，不拿全局 <code>ctx</code>/admin API。
+</li>
+<li><code>frame.slots</code> 里的 <code>name</code> 是 Page owner 提供的 <strong>slot 语义名</strong>（如 <code>page.main</code>）， 不是页面坐标。其他插件只声明它需要的 slot（<code>SlotRef</code>）；它不需要知道页面 route、 page key，甚至不需要知道有哪几个页面。位置信息是宿主内部的 slot 树数据，不是 插件 API。
+</li>
+<li>TUI 不必执行 <code>frame.component</code>（见 §2.8）。
+</li></ul>
+<h3 id="sec-8">2.5 递归声明、所有权与生命周期（必须的规则）</h3>
+<ol>
+<li><strong>只有 slot owner 能声明它</strong>。root <code>web.host</code> 的 owner 是宿主；其他 slot 的 owner 是让它存在的那条 entry。普通插件不能凭空声明一个全局 slot 抢位置。
+</li>
+<li><strong>entry 可声明自己的子 slots</strong>（在注册 entry 时一起声明）。 <code>slot 树 = parent slot → entry → child slots</code>。父 entry 删除时，子 slots 及其中 entries 递归移除；插件 fiber 卸载时其所有 entries 作为 effect 被释放。
+</li>
+<li><strong>贡献必须有现存 slot</strong>。注册到未声明的 slot → 诊断事件 <code>ui.slot.invalid</code>， 不显示、不中断其他插件。
+</li>
+<li><strong>禁止环</strong>：slot 只能向下声明，不能通过 entry 往回指向祖先。运行时限制最大深度/ 诊断，防止递归爆炸。
+</li>
+<li><strong>按声明时的契约验证</strong>值（component/descriptor 形状、props schema）；不合法 entry 拒绝并报 diagnostics，而不是渲染一半。
+</li>
+<li><strong>注册与卸载是 effect</strong>：与 <a href="../PLUGIN-MECHANISM-DESIGN-2026-12-24.md">插件机制设计</a> 的 effect ledger 连在一起；<code>getEffects</code>/管理面可看 UI contributions。
+</li>
+<li><strong>页面可见性不改变 slot 有效性</strong>：只要 page entry 还注册，它声明的 slots 存在； 离屏渲染可 lazily mount。slot 是否显示由 owner 的 frame 决定。
+</li></ol>
+<h3 id="sec-9">2.6 SlotRef：声明依赖，不声明位置</h3>
+<p>插件引用一个 slot 时，写的是<strong>逻辑契约</strong>，不是寻址路径：</p>
+<pre class="code" data-lang="text"><code>SlotRef { name: &quot;chat.composer.actions&quot;, scope?: &quot;current&quot; | &quot;page&quot; | &quot;session&quot; | &quot;root&quot;,
+          contract?: &quot;Panel&quot; }</code></pre>
+<ul>
+<li><code>name</code> 由 slot owner 在声明时命名（语义名/契约名），要稳定，属于其公共 API；
+</li>
+<li><code>scope</code> 是可见查找范围，不是坐标：<code>current</code> 指当前渲染/父 scope，<code>page</code>、<code>session</code>、 <code>root</code> 逐步向外。解析从最窄的当前 scope 开始向后找。贡献在哪个页面渲染由宿主解析， 不由插件填路径。
+</li>
+<li><strong>命名约定</strong>：
+<ul>
+<li>宿主/框架共用的标准 slot 名用保留根，如 <code>page.main</code>、<code>chat.composer.actions</code>、 <code>chat.transcript.block</code>；所有实现同一语义的 owner 都声明同名（同契约），由 scope 消除不同页面/会话的歧义；
+</li>
+<li>插件私有 slot 必须带自己的命名空间，例如 <code>acme.search/results</code> 或 <code>&lt;plugin-key&gt;/&lt;local-name&gt;</code>，避免全局碰撞。框架保留名不能被插件占用；
+</li>
+<li><strong>slot 名不带版本号</strong>。<code>name</code> 是稳定语义名，不写 <code>v2</code>/<code>@scope</code> 版本的组合，也不 并行维护同名多版本；契约变更用新的 slot 名/显式迁移，不在 resolver 做版本协商。 contract 不兼容仍在注册时检测：不合契约的 contribution 不渲染，并发 <code>ui.slot.invalid</code> 诊断。
+</li>
+<li>同名 declaration 的冲突与 contract 不兼容要在注册时检测。
+</li></ul>
+</li>
+<li><strong>解析</strong>（按优先级）：
+<ol>
+<li>有加载时的<strong>显式 slot binding</strong>（见下）→ 绑定到指定的那个 slot instance；
+</li>
+<li>否则在可见 scope 链上找 <code>name</code> 相同且 contract 兼容的声明：恰好 1 个 → 自动绑定；
+</li>
+<li>0 个 → 贡献保留为 <code>pending</code>（<code>ui.slot.missing</code>），slot 声明出来后自动绑定；
+</li>
+<li>多个 → <code>ui.slot.ambiguous</code>，不猜、不按加载顺序挑。加载配置可提供 binding 消歧。
+</li></ol>
+</li>
+<li><strong>绑定配置是加载时的外部指定</strong>。比如某个页面插件把它的 <code>page.main</code> 暴露给安装它的 组合：用户/加载器可用如下的 binding 指定，而插件代码仍只写 <code>SlotRef{name:...}</code>：
+</li></ul>
+<pre class="code" data-lang="jsonc"><code>// host / loader binding config (示意；不在组件代码里)
+&quot;slotBindings&quot;: {
+  &quot;acme.search.panel&quot;: {
+    &quot;slot&quot;: &quot;page.main&quot;,
+    &quot;owner&quot;: &quot;admin.plugins&quot;,         // 可选的声明 owner 限定
+    &quot;scope&quot;: &quot;page:/admin/plugins&quot;     // 仅宿主用于消歧，不是 SlotRef 的一部分
+  }
+}</code></pre>
+<ul>
+<li>binding 绑定的槽位必须当前存在、owner alive、contract 兼容；owner/slot 消失时 绑定失效，贡献回 pending 并带诊断。binding 可以按具体页面/组件实例选择，也可以 写“任一匹配的 slot instance”的显式选择（未来）。
+</li>
+<li><strong>Web host 的 <code>path</code></strong> 只出现在 root 路由表的 <code>web.host</code> map key（页面入口的 route path），不是插件引用 slot 的方式；宿主内部 debug 树的展示路径也不进入插件 API/SlotRef。
+</li></ul>
+<h3 id="sec-10">2.7 渲染与作用域</h3>
+<ul>
+<li>每个 entry 接收一个受限 <code>SlotContext</code>： <code>{ renderSlot(id, props?), slotProps, getData?(), ... }</code>。里面没有全局 <code>ctx</code>、没有 admin token；数据读写经宿主给的窄回调（见 §4）。
+</li>
+<li>宿主负责解析可见 entries：先按 kind、key、契约验证，再按 order/优先级选择。 缺少/错误 entry 都显示 owner 的 fallback；错误要有 <code>data-plugin</code>/diagnostic 归属，别把异常静默吞掉（借鉴 DSH slots 的错误归属思路）。
+</li>
+<li>入口由插件 bundle 提供，生命周期随插件 fiber；client bundle <strong>版本化</strong>， host 负责缓存与卸载（详见上一份 Chat/UI 设计 §5.2）。
+</li>
+<li>UI 跨插件只有结构化 props / schema / callbacks，不共享可变的模块单例状态。
+</li></ul>
+<h3 id="sec-11">2.8 Headless / TUI 的同一模型</h3>
+<ul>
+<li>每个 surface 一个 root：<code>web.host</code> 是 map。将来的 <code>tui.host</code> 可以是 <code>map&lt;screen path, Screen&gt;</code>，或对 web Page 自动投影一个 schema screen。
+</li>
+<li><strong>语义层</strong> slot（<code>screen.main</code>、<code>form.fields</code>）与 <strong>Web 专属</strong> slot（<code>web.host</code>、 DOM 组件）分开；一个页面可以同时注册 web frame 和 TUI schema fallback。
+</li>
+<li>TUI 不能运行浏览器 JS。fallback 顺序：
+<ol>
+<li>通用 schema/descriptor（title、字段、actions）；
+</li>
+<li>声明了 <code>ui.tui</code> 的轻量语义描述；
+</li>
+<li>没有就显示“该插件提供 Web UI”；管理动作仍走共享 API。
+</li></ol>
+</li>
+<li>移动端与 TUI 的 slot 不要求相同 component；它们可以共享入口/契约与数据。
+</li></ul>
+<h3 id="sec-12">2.9 为什么这不是“给每个插件任意 HTML”</h3>
+<ul>
+<li>slot 是<strong>声明式插入点</strong>：entry 有类型/契约、owner、生命周期。
+</li>
+<li>插件可以替换/扩展的只有 owner 公开的 slot；无法注入任意全局 CSS/JS 到其他 page。
+</li>
+<li>页面 frame 由 owner 决定；layout 可动态但不等于任意 DOM 控制。
+</li>
+<li>如果要支持完全自由整页，走单独的 sandboxed iframe（上一份设计中的 level 3）， 不污染 meta-slot 模型。
+</li></ul>
+<hr>
+<h2 id="sec-13">3. UI slot 的注册/发布协议（最小）</h2>
+<p>下面只是可选的一种实现形状；语义与宿主无关。</p>
+<pre class="code" data-lang="text"><code>ui.defineSlot(owner, { name, kind, contract, propsSchema? }) -&gt; SlotDecl
+ui.register(slotRef, { id?, key?, order?, value, children?: SlotDecl[] })
+  -&gt; EntryHandle (disposer)  // slotRef 是逻辑依赖；解析见 §2.6
+ui.resolve(slotRef) -&gt; entries
+ui.renderSlot(slotRef, ctx) -&gt; render tree (host adapter-specific)</code></pre>
+<ul>
+<li><code>key</code> 是 <code>map</code> 的必须项；<code>id</code> 是 <code>list</code> 的必须项；<code>single</code> 忽略。
+</li>
+<li>公开 API 可以是 JS 的 <code>ctx.slots</code> 服务（Web 渲染器内），或者宿主解析的 manifest 声明；<strong>先选一种实现，不要两套并行真相</strong>。建议 POC 用宿主登记 + client bundle 的 组件导出，manifest 只含静态 slot 声明；动态页面内子 slot 由 entry 的 load 时声明。
+</li>
+<li>地址解析算法（建议）：
+<ul>
+<li>传入 URL path → 找 <code>web.host</code> map 里的 exact key；
+</li>
+<li>没命中 → 404 fallback slot / default page；
+</li>
+<li>渲染 page → 它的 frame 调用 <code>renderSlot</code>，每个 slot 按 kind 解析 entries；
+</li>
+<li>任何一步缺失 → owner 的 fallback 或空占位（带诊断）。
+</li></ul>
+</li>
+<li>可观测：每个 slot/entry 有 owner plugin、fiber generation、依赖状态；管理 API/ inspector 可列出 slot 树（方便后续 POC 调试）。
+</li></ul>
+<hr>
+<h2 id="sec-14">4. 数据基础：namespace / scope / 协议</h2>
+<h3 id="sec-15">4.1 地址与命名</h3>
+<p>组件数据的最小地址模型：</p>
+<pre class="code" data-lang="text"><code>DataAddress = (scope, namespace, key)</code></pre>
+<ul>
+<li><strong>scope</strong> —— 数据属于哪个生命周期/归属域：
+<ul>
+<li><code>global</code>：整个安装/账号级（跨会话，少用，明确声明）
+</li>
+<li><code>config:&lt;name&gt;</code>：某个 agent 配置域（与插件 binding 的 scope 一致）
+</li>
+<li><code>session:&lt;id&gt;</code>：某次聊天会话（跨插件卸载可保留，按会话清除）
+</li>
+<li><code>fiber:&lt;id&gt;</code>：临时、随实例消失（不持久化）
+</li></ul>
+</li>
+<li><strong>namespace</strong> —— 数据的拥有者/域边界，由 host 从插件身份分配。 建议内部 id：<code>plugin/&lt;plugin-key&gt;</code>；插件可在其下建立子 namespace，如 <code>plugin/acme.search/results</code>。跨实例是同一插件 namespace（除非用 scope 区分）。
+</li>
+<li><strong>key</strong> —— namespace 内的相对 key（字符串，建议 <code>/</code> 分层，例如 <code>queries/current</code>）。<strong>不是文件路径</strong>：不接受 <code>..</code>，不暴露目录遍历；只是数据树的 逻辑段。
+</li>
+<li><strong>record</strong> = <code>{ value: JSON, version: u64 }</code>。首版 value 是 JSON（string/object/ array/number/bool/null）；二进制大对象以后走单独的 blob handle API。
+</li>
+<li>Data 不是 Config：config 是用户/配置文件的声明（schema 校验、desired state）； data 是运行时累积/用户内容（历史、缓存、索引、工具事实）。二者不能混用。
+</li></ul>
+<h3 id="sec-16">4.2 默认隔离与授权</h3>
+<ul>
+<li>插件只能读写自己的 namespace（在允许的 scope 内）；host 每次操作根据 <code>(fiber, scope, namespace)</code> 查授权。
+</li>
+<li><strong>namespace id 本身不等于权限</strong>；知道另一个 namespace 的名字不能读写。
+</li>
+<li>跨组件暴露用 <strong>DataPort</strong>（下节），由 owner 声明，宿主在 binding/scope 上授予。
+</li>
+<li>data 操作与宿主 admin auth 分离：插件数据权限不是 <code>/api/*</code> 的 Bearer token， 不能用于管理面；插件也不能用 UI 把数据权限绕开。
+</li>
+<li>观测/管理面（管理员）可以看 namespace 列表/使用量，但默认显示时脱敏；见 §4.9。
+</li></ul>
+<h3 id="sec-17">4.3 DataPort：跨组件读写协议</h3>
+<p>DataPort 是 owner 把 <strong>一个 namespace 子空间/视图</strong> 作为带权限和 schema 的数据契约 暴露出去，供其他组件按名依赖；类似 service 的 inject，但交换的是数据操作。</p>
+<pre class="code" data-lang="jsonc"><code>&quot;data&quot;: {
+  &quot;owns&quot;: [&quot;plugin/acme.search&quot;],
+  &quot;exports&quot;: {
+    &quot;results&quot;: {
+      &quot;namespace&quot;: &quot;plugin/acme.search/results&quot;,
+      &quot;access&quot;: [&quot;read&quot;, &quot;subscribe&quot;],        // 可含 write / delete
+      &quot;schema&quot;: { &quot;type&quot;: &quot;object&quot;, ... }     // 可选 JSON Schema
+    }
+  },
+  &quot;imports&quot;: [&quot;acme.search/results&quot;]
+}</code></pre>
+<ul>
+<li>每个 port 有稳定名（建议 <code>&lt;plugin&gt;.&lt;port&gt;</code> 或层级名）；consumer 通过 <code>imports</code>/ <code>inject</code> 引用它；宿主按 scope 解析 provider。
+</li>
+<li>如果同一 port 无 provider → consumer 可写 pending 诊断；不影响其他功能；到 UI 时显示 disabled 原因。
+</li>
+<li><strong>协议操作</strong>（都作用于 port 暴露的 namespace）：
+</li></ul>
+<div class="tablewrap"><table><thead><tr><th>op</th><th>语义</th></tr></thead><tbody><tr><td><code>get(key) -&gt; {value, version}?</code></td><td>读当前记录</td></tr><tr><td><code>put(key, value, expectedVersion?) -&gt; {version}</code></td><td>写；<code>expectedVersion</code> 是 CAS，不匹配返回 <code>conflict</code></td></tr><tr><td><code>delete(key, expectedVersion?)</code></td><td>删，CAS 可选</td></tr><tr><td><code>list(prefix, limit?) -&gt; [{key, version}]</code></td><td>枚举（不返回 value，显式 get）</td></tr><tr><td><code>watch(prefix, afterSeq) -&gt; stream&lt;DataEvent&gt;</code></td><td>订阅变更；可断点续读</td></tr></tbody></table></div>
+<ul>
+<li><code>DataEvent = {seq, key, version, kind: put|delete, value?}</code>。同一 scope/namespace 的 变更顺序一致；<code>seq</code> 单调递增，<code>watch(after)</code> 能通过 cursor 恢复。
+</li>
+<li>读取和 watch 使用同一版本序列：开始 watch 时先向 consumer 给 <code>snapshot</code>（可选）， 再接 <code>afterSeq</code> 后的事件；否则存在丢更新窗口。POC 可以先 <code>get/list</code> + <code>afterSeq</code> 由 调用方组合，但协议必须明确 cursor 语义。
+</li>
+<li>错误：<code>not_found</code>、<code>conflict {expected, actual}</code>、<code>permission_denied</code>、 <code>invalid_value(schema_path)</code>、<code>too_large</code>、<code>unavailable</code>。
+</li>
+<li><strong>POC 事务</strong>：单 key 原子（<code>put</code> 的 CAS）；单 namespace 内 <code>batch</code> 可选；不承诺跨 namespace 事务。需要多步骤不变量 → 由 owner 提供 service 方法，不要裸 port 写。
+</li>
+<li><strong>只读导出 vs 读写</strong>：<code>access</code> 是门；只读端口即便知道底层 namespace 也不能写。 <code>write</code> port 的消费者写的是 provider 的 namespace，provider 需知道并发语义（CAS）。
+</li>
+<li>如果 provider 卸载：port 消失；consumer 进入 pending/失连诊断；已有 snapshot 是否 保留由 consumer 决定（UI 显示 stale）。provider 重启后新版本继续。
+</li>
+<li>名称/权限所有权随插件 manifest 声明（见 §4.4）；配置里可以 bind provider → consumer 的具体 port（当存在多个 provider 时显式选择）。
+</li></ul>
+<h3 id="sec-18">4.4 声明、授予与生命周期</h3>
+<ul>
+<li>manifest 可以声明拥有的 namespace、导出的 DataPort、导入的端口（用于静态检查/ 安装期提示）；<strong>实际授权在 host 的 scope binding 上</strong>（与 <code>inject</code> 类似可用性门， 不是 security）。
+</li>
+<li>data effect 归 fiber：插件关闭 → exports 撤销、consumer 收到 port lost； namespace 数据按 scope 的保留策略保留（session 可随会话删除；config/global 常驻）， 除非声明 <code>volatile</code>/<code>delete_on_uninstall</code>。
+</li>
+<li>读写权限由 host 记录/审计（<code>data.access.denied</code> 事件），UI 可显示某 port 的 当前 grants 与版本；管理员可 revoke。
+</li>
+<li>在 SQL/文件后端之上，namespace 的字节是隔离的；host 不暴露真实文件路径给组件。
+</li>
+<li>插件配置/更新的数据迁移：manifest 声明 <code>dataVersion</code> 与 migration descriptor； 首版可不做自动迁移，至少 version 标记可读。
+</li></ul>
+<h3 id="sec-19">4.5 和 raw 文件系统面关系</h3>
+<ul>
+<li>现有 host capability 还有 <code>read-file</code>/<code>write-file</code>/<code>load-store</code>/<code>save-store</code>。 它们历史上供配置读写/会话历史用。<strong>应用组件默认不应拿 raw file capability</strong>； 由 data 服务承接：
+<ul>
+<li>会话历史 <code>load-store/save-store</code> → <code>scope=session</code> 的 data namespace；
+</li>
+<li>工具/插件运行时的缓存 → own namespace；
+</li>
+<li>配置 JSON 仍走 config service（用户输入，schema 校验），不是 data。
+</li></ul>
+</li>
+<li>原始 file capability 保留为 framework内部的 legacy/迁移桥；新插件 manifest 不授予 <code>read-file</code>/list/delete（除非明确的导入/导出工具插件和人类授权）。
+</li>
+<li>附件/大文件走 <code>blob</code> handle（opaque token，不能拼路径）；首版数据协议可先不做， 记录为后续。
+</li>
+<li><code>DataService</code> 应在 <code>zyagent-framework</code> 通用层实现（应用无关），由 host 适配到 文件/内存；宿主每次校验 scope+grant；可被管理 API 观测。
+</li></ul>
+<h3 id="sec-20">4.6 scope 语义和生命周期表（建议）</h3>
+<div class="tablewrap"><table><thead><tr><th>scope</th><th>谁用</th><th>生命周期</th><th>例子</th></tr></thead><tbody><tr><td><code>global</code></td><td>host/跨 config 的插件</td><td>安装期</td><td>插件全局索引/安装元数据</td></tr><tr><td><code>config:&lt;name&gt;</code></td><td>绑定到 config 的插件</td><td>config 删除时可选清</td><td>某 agent 的持久记忆</td></tr><tr><td><code>session:&lt;id&gt;</code></td><td>会话里的插件/工具</td><td>会话结束可标过期/等待清理</td><td>chat history / 检索缓存</td></tr><tr><td><code>fiber:&lt;id&gt;</code></td><td>当前实例</td><td>fiber 卸载即消失</td><td>内存临时状态</td></tr></tbody></table></div>
+<ul>
+<li>scope 不只是一路径前缀：host 也用它做授权/清理/备份；跨 scope 读取需显式 port 或 管理员。
+</li>
+<li>第一 POC 支持 <code>global</code> + <code>session</code>；其余后续（别让 scope 数量爆炸）。
+</li>
+<li><code>list</code>/<code>watch</code> 不默认跨 scope 聚合，调用者必须显式选 scope。
+</li></ul>
+<h3 id="sec-21">4.7 一致性（POC 承诺）</h3>
+<ul>
+<li>同一 scope+namespace 内的写有全序（host 分配 <code>version/seq</code>）；read 返回最后已提交。
+</li>
+<li>writer 成功返回版本号后，自己的后续读取可见；其他组件在下一次读可见（单机 host 内线性化）。
+</li>
+<li>并发 put 同一 key：CAS expected 匹配才成功；否则 conflict，不覆盖。没有 expected 的 put = last-write-wins，并返回新版本（文档要警告）。
+</li>
+<li>watch 事件按 seq 重复投递可去重；consumer 用 lastSeq+version 判定。
+</li>
+<li>多 key 原子性不在首版承诺；有不变量的操作用 service/port 方法表达。
+</li></ul>
+<h3 id="sec-22">4.8 管理面 / UI 使用</h3>
+<ul>
+<li>管理 UI 能看到 namespace/port/grant 列表：owner、scope、版本、访问方式、watch 状态； 数据本身可能按权限脱敏/只显示 schema。
+</li>
+<li>chat/page UI 读数据时用宿主给的 <code>DataView</code>（受 port 权限/scope 约束），不直接拼 namespace 路径。读侧可以是 snapshot+subscribe 的组合；写操作走窄的 <code>mutate</code> 回调 + expectedVersion。
+</li>
+<li>与 slot 的联系：slot entry 可以声明 <code>reads: [&quot;data:acme.search/results&quot;]</code>；host 只 把它能用的 port 句柄放进 props；未满足显示 disabled/invalid。
+</li>
+<li>插件 UI 不因有 Browser JS 而获得额外数据权限。
+</li></ul>
+<h3 id="sec-23">4.9 配额、删除、隐私</h3>
+<ul>
+<li>每个 namespace 有大小/条数限制可配置；<code>too_large</code> 不能导致 host OOM。
+</li>
+<li><code>list</code> 有 limit（默认 100，最大 1000）；<code>watch</code> 有背压/丢弃时用 cursor 恢复。
+</li>
+<li>删除 scope/session 的数据由 host 管理调用；插件不能越权删别人。
+</li>
+<li>日志/管理 UI 里的 value 默认 masked；只有有权限的 owner/admin 视图可见。
+</li></ul>
+<hr>
+<h2 id="sec-24">5. 与现有实现的映射</h2>
+<div class="tablewrap"><table><thead><tr><th>现行</th><th>新基础层</th></tr></thead><tbody><tr><td><code>zyagent-kernel app-http</code> 按 path 硬编码 <code>/poc</code>, <code>/shell</code>, <code>/admin</code>, <code>/admin/plugins</code></td><td><code>web.host</code> map slot，path key → Page entry；旧路由变成 builtin entries</td></tr><tr><td><code>zyagent-ui/index.html</code> 硬编码 layout/index.html、node 面板</td><td>Page 声明 frame slots；schema + slot 组件</td></tr><tr><td><code>shell.panels</code> 固定 <code>chat/static/value</code></td><td>panel type 可映射为 page 子 slot；旧字段适配</td></tr><tr><td><code>read-file</code>/<code>write-file</code>/<code>list-files</code> 的配置/数据读写</td><td>Config service + DataService；raw file 仅迁移/特权</td></tr><tr><td><code>load-store</code>/<code>save-store</code></td><td><code>scope=session</code> 的 data namespace 历史（旧适配）</td></tr><tr><td>plugin_composer 的插件 config/共享状态</td><td>Config 按 schema；运行时数据用 own namespace/DataPort</td></tr><tr><td>管理面 <code>/api/plugins</code> 读模型</td><td>可加 slot/data view/inspector（后续）</td></tr></tbody></table></div>
+<hr>
+<h2 id="sec-25">6. 分期 / POC 顺序</h2>
+<ul>
+<li><strong>U0（本轮）</strong>：本设计文档 + 规则/开放问题。
+</li>
+<li><strong>U1 slot 核心</strong>：<code>single/list/map</code>、slot 声明/entry、owner/生命周期、地址、渲染 fallback；先在 Web <code>web.host</code> 实现。
+</li>
+<li><strong>U2 数据核心</strong>：DataService get/put/delete/list/watch + scope 校验 + 版本/CAS。
+</li>
+<li><strong>U3 两个竖切</strong>：
+<ol>
+<li>将一个现有页面（建议插件管理 POC 或 chat 页）注册进 <code>web.host</code> map，并声明 layout slots；另一插件向 <code>layout/main</code> 插一个卡片。
+</li>
+<li>一个插件写自己的 namespace；另一个组件经只读 DataPort + watch 读它。
+</li></ol>
+</li>
+<li><strong>U4 DataPort 权限/绑定 + schema；TUI schema fallback</strong>。
+</li>
+<li><strong>U5 异步/事务/二进制/配额/审计</strong>，以及与真实 chat/orchestration provider 的 schema 编辑器对接。
+</li></ul>
+<p><strong>验收（常规测试）</strong></p>
+<ul>
+<li>slot：同 map key 冲突报错；删除父 entry 递归清子 slot/entries；卸载 fiber 清所有 effect；未知 slot 不崩溃；list 排序确定；fallback 正确。
+</li>
+<li>UI：页面 path 路由可从 map 解析；一个插件往另一个页面 slot 插入的组件出现， 卸载插件后消失；320px 无横向溢出；TUI fallback 可用。
+</li>
+<li>data：A 不可读 B 的 namespace；授权 port 可读/写/订阅；CAS 冲突（expected 过期） 返回 conflict 且不覆盖；watch 从 afterSeq 恢复无漏事件（测试用 deterministic log）； 重启后 scope 数据保留；scope 删除行为正确。
+</li>
+<li>兼容：旧 <code>/poc</code> <code>/shell</code> <code>/admin</code> <code>/admin/plugins</code> 路由仍工作；legacy file/store 能力适配不改行为。
+</li>
+<li>注意：以上是设计验收建议，当前还没有实现。
+</li></ul>
+<hr>
+<h2 id="sec-26">7. 待决问题（需要 review）</h2>
+<ol>
+<li><code>SlotRef</code> 的语义名/isolation 规则：框架保留根名（<code>page.main</code>、<code>chat.composer.actions</code>…） 与插件 namespaced 名的边界（<strong>已定：slot 名不带版本号；不做 slot 版本协商</strong>）。 路由方面 <strong>已定：<code>:param</code>、route 规范化与 title 规则见 §2.3</strong>。
+</li>
+<li>route pattern 的后续扩展需求：v1 已定只支持必选 <code>:param</code>、忽略尾斜杠、大小写敏感、 分段 percent-decode、prefix 归宿主 basePath。optional 段、通配符 <code>*</code>、正则 constraint 何时支持、用什么语法？等真实页面需求再定，暂不阻塞 POC。
+</li>
+<li>slot 冲突策略：首版严格冲突（建议），还是允许优先级覆盖？如何标记 override？
+</li>
+<li><strong>slot binding 配置</strong>的语法与范围：按 page/实例/owner/generation 哪一层绑？多个 候选时如何选；绑定失效时 pending 还是报错？
+</li>
+<li>TUI 是独立 root slot (<code>tui.host</code>) 还是由 web page 的 schema fallback 自动投影？
+</li>
+<li>数据 scope 的最小集合：<code>global</code> + <code>session</code> POC 是否足够？config scope 的迁移？
+</li>
+<li>namespace 的治理：namespace 由 host 分配给 plugin key，还是插件可自报？跨 config 同一 plugin 是否共享 namespace（建议按 scope 分，不共享）？
+</li>
+<li>DataPort 的权限/绑定放 config binding 还是 manifest？是否支持条件/用户授权？
+</li>
+<li>版本化/CAS 是否有 per-key 还是 per-namespace 的 revision？watch 的 snapshot + afterSeq 协议如何冻结？
+</li>
+<li>大对象/附件是否需要 blob handle 进 POC；有无配额默认值？
+</li>
+<li>raw file capability 何时从普通插件 manifest 移除？现有 <code>load-store</code> 迁移的 兼容窗口多长？
+</li>
+<li>UI 数据访问是插件页面直接拿 DataView 还是仅通过服务端 action/callback？
+</li></ol>
+<hr>
+<h2 id="sec-27">8. 参考</h2>
+<ul>
+<li><a href="../PLUGIN-MECHANISM-DESIGN-2026-12-24.md">插件机制设计 v0.1</a>（fiber、effect、inject、管理面）
+</li>
+<li><a href="../CHAT-ORCHESTRATION-PLUGIN-UI-DESIGN-2026-12-26.md">Chat/编排插件化与插件 UI 设计 v0.1</a>（slot 建议层）
+</li>
+<li>DSH <a href="https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/slots">Web Client Slots</a>（slot cardinality/scope/生命周期参考） 与 <a href="https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/client-modules">Client Modules</a>（bundle 生命周期参考）
+</li>
+<li>当前实现：<code>zyagent-kernel</code> app-http 的 hardcoded page route、<code>zyagent-ui/index.html</code>、 <code>zyagent-shell/index.html</code>、<code>zyagent-core/plugin_composer.rs</code>、plugin host <code>fiber_*</code> 能力。
+</li></ul>
+</article>
+<section class="review" id="review-checks">
+  <h2>Review checklist · 12 个待决</h2>
+  <p>勾选只保存在当前浏览器 localStorage；这是给 review 用的备忘，不写回仓库。</p>
+  <div class="progress"><span id="check-count">0 / 12</span><div class="bar"><i id="check-bar"></i></div><button id="check-reset" type="button">清除勾选</button></div>
+  <div class="checks"><label class="check"><input type="checkbox" data-check="q1"><span><code>SlotRef</code> 的语义名/isolation 规则：框架保留根名（<code>page.main</code>、<code>chat.composer.actions</code>…）</span></label><label class="check"><input type="checkbox" data-check="q2"><span>route pattern 的后续扩展需求：v1 已定只支持必选 <code>:param</code>、忽略尾斜杠、大小写敏感、</span></label><label class="check"><input type="checkbox" data-check="q3"><span>slot 冲突策略：首版严格冲突（建议），还是允许优先级覆盖？如何标记 override？</span></label><label class="check"><input type="checkbox" data-check="q4"><span><strong>slot binding 配置</strong>的语法与范围：按 page/实例/owner/generation 哪一层绑？多个</span></label><label class="check"><input type="checkbox" data-check="q5"><span>TUI 是独立 root slot (<code>tui.host</code>) 还是由 web page 的 schema fallback 自动投影？</span></label><label class="check"><input type="checkbox" data-check="q6"><span>数据 scope 的最小集合：<code>global</code> + <code>session</code> POC 是否足够？config scope 的迁移？</span></label><label class="check"><input type="checkbox" data-check="q7"><span>namespace 的治理：namespace 由 host 分配给 plugin key，还是插件可自报？跨</span></label><label class="check"><input type="checkbox" data-check="q8"><span>DataPort 的权限/绑定放 config binding 还是 manifest？是否支持条件/用户授权？</span></label><label class="check"><input type="checkbox" data-check="q9"><span>版本化/CAS 是否有 per-key 还是 per-namespace 的 revision？watch 的 snapshot</span></label><label class="check"><input type="checkbox" data-check="q10"><span>大对象/附件是否需要 blob handle 进 POC；有无配额默认值？</span></label><label class="check"><input type="checkbox" data-check="q11"><span>raw file capability 何时从普通插件 manifest 移除？现有 <code>load-store</code> 迁移的</span></label><label class="check"><input type="checkbox" data-check="q12"><span>UI 数据访问是插件页面直接拿 DataView 还是仅通过服务端 action/callback？</span></label></div>
+  <h3 style="margin:18px 0 6px">Review notes（本地草稿）</h3>
+  <textarea id="review-notes" placeholder="写下你的判断/异议/要改的点…（只保存在当前浏览器）"></textarea>
+  <div class="rfoot"><span class="meta">本地草稿；不会上传</span><span><a href="#top" class="meta">↑ 回到顶部</a></span></div>
+</section>
+<div class="foot">本页由 <code>docs/architecture/UI-DATA-FOUNDATION-DESIGN-2026-12-26.md</code> 自动排版生成；相关设计：<a href="../PLUGIN-MECHANISM-DESIGN-2026-12-24.md">插件机制 v0.1</a> · <a href="../CHAT-ORCHESTRATION-PLUGIN-UI-DESIGN-2026-12-26.md">Chat/编排插件化 v0.1</a> · <a href="architecture-diagram.html">当前架构图</a> · <a href="index.html">架构 review 首页</a></div>
+</main>
+</div>
+<script>
+(function(){
+  const key='zyagent.review.ui-data.checks';
+  const notesKey='zyagent.review.ui-data.notes';
+  let state={}; try{state=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+  const boxes=[...document.querySelectorAll('[data-check]')];
+  const update=()=>{let n=boxes.filter(b=>b.checked).length;document.getElementById('check-count').textContent=n+' / '+boxes.length;document.getElementById('check-bar').style.width=(boxes.length?100*n/boxes.length:0)+'%'};
+  boxes.forEach(b=>{b.checked=!!state[b.dataset.check];b.addEventListener('change',()=>{state[b.dataset.check]=b.checked;localStorage.setItem(key,JSON.stringify(state));update()})});
+  document.getElementById('check-reset').addEventListener('click',()=>{state={};localStorage.removeItem(key);boxes.forEach(b=>b.checked=false);update()});
+  const notes=document.getElementById('review-notes'); try{notes.value=localStorage.getItem(notesKey)||''}catch(e){}
+  notes.addEventListener('input',()=>localStorage.setItem(notesKey,notes.value)); update();
+  // active TOC via intersection
+  const links=[...document.querySelectorAll('.nav a[href^="#"]')];
+  const heads=[...document.querySelectorAll('.doc h2[id]')];
+  const obs=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id));break}}},{rootMargin:'-10% 0px -80% 0px'});
+  heads.forEach(h=>obs.observe(h));
+})();
+</script>
+</body>
+</html>

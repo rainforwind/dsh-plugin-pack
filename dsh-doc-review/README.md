@@ -134,6 +134,9 @@ Without a `config` block the same defaults apply in code.
 
 - `node --test test/*.test.mjs` — model, CSS scoping, and host-route tests
   against a stub review server (no writes to `docs/reviews`).
+- The tests are self-contained: `test/fixtures/` holds a snapshot of the
+  reviewed HTML and the now-disabled legacy notify handler used by the
+  claim-suppression test, so no sibling checkout is needed to run them.
 - Live: add this bundle to the `desktop` profile, reload the plugin, then
   check `cordis_inspect` Slots for `doc-review` in `sidebar.panellist` and
   `main`. The authenticated API answers 401/503 without a DSH Peer; the page

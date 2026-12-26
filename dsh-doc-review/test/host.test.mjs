@@ -207,7 +207,7 @@ test('the docs list adds a standalone fallback URL', async (t) => {
 })
 
 test('the legacy notify route stays silent for a claimed UI note and follows up unclaimed notes', async () => {
-  const notify = await import('../../../zyagent/projects/dsh-doc-review-notify/index.js')
+  const notify = await import('./fixtures/legacy-notify-plugin.js')
   const routes = new Map()
   const followups = []
   const ctx = {
