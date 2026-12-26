@@ -426,6 +426,31 @@ await test('the strip renders every visible button with its status', async () =>
   assert.ok(buttonByText(header, '+'), 'the "+" button is missing');
 });
 
+await test('the running indicator is a centered SVG arc, not a rotating CSS border', () => {
+  const dots = findAll(header, (node) => node.props && node.props.className === 'qa-dot');
+  const spinner = dots.find((node) => node.props['data-state'] === 'running');
+  assert.equal(spinner.type, 'svg');
+  assert.equal(spinner.props.viewBox, '0 0 16 16');
+  assert.equal(spinner.props.width, spinner.props.height);
+  assert.equal(spinner.props['aria-hidden'], true);
+  const circle = findAll(spinner, (node) => node.type === 'circle')[0];
+  assert.equal(circle.props.cx, 8);
+  assert.equal(circle.props.cy, 8);
+  assert.equal(circle.props.r, 6);
+  assert.equal(circle.props.fill, 'none');
+  assert.equal(circle.props.stroke, 'currentColor');
+  assert.equal(circle.props.strokeWidth, 2);
+  assert.equal(circle.props.strokeLinecap, 'round');
+  assert.equal(circle.props.pathLength, 100);
+  assert.equal(circle.props.strokeDasharray, '75 25');
+  assert.equal(dots.find((node) => node.props['data-state'] === 'completed').type, 'i');
+  const css = findAll(header, (node) => node.type === 'style').map((node) => node.children.join('')).join('');
+  const rule = css.match(/\.qa-dot\[data-state="running"\]\{([^}]+)\}/)[1];
+  assert.match(rule, /transform-box:view-box;transform-origin:50% 50%/);
+  assert.match(rule, /animation:qa-spin \.9s linear infinite/);
+  assert.ok(!rule.includes('border:'));
+});
+
 await test('clicking a button starts the run and opens its popover', async () => {
   const cleanButton = buttonByText(header, 'Clean');
   await cleanButton.props.onClick();

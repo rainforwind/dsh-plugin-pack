@@ -637,7 +637,7 @@ window.__ModuleLoader__.load({ id: 'dsh-quick-actions', factory: (require) => {
 .qa-btn:hover{background:var(--qa-tint-hover, var(--dsw-alias-button-tool-bar-hover))}
 .qa-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qa-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--dsw-alias-label-tertiary)}
-.qa-dot[data-state="running"]{background:none;border:1.5px solid var(--dsw-alias-state-warn-primary);border-right-color:transparent;animation:qa-spin .9s linear infinite}
+.qa-dot[data-state="running"]{display:block;width:12px;height:12px;background:none;border-radius:0;color:var(--dsw-alias-state-warn-primary);transform-box:view-box;transform-origin:50% 50%;animation:qa-spin .9s linear infinite}
 .qa-dot[data-state="completed"]{background:var(--dsw-alias-state-success-primary)}
 .qa-dot[data-state="failed"],.qa-dot[data-state="killed"]{background:var(--dsw-alias-state-error-primary)}
 .qa-chev{width:18px;height:26px;padding:0;border-radius:0 6px 6px 0;border:1px solid var(--dsw-alias-border-l2);border-left:none;background:var(--qa-tint, transparent);color:var(--dsw-alias-label-secondary);font-size:10px;cursor:pointer;font-family:inherit}
@@ -962,7 +962,14 @@ textarea.qa-input{height:76px;padding:6px 8px;font-family:ui-monospace,SFMono-Re
         title: `${button.label} — ${button.command}`,
         onClick: onCellClick,
       },
-        dotState ? h('i', { className: 'qa-dot', 'data-state': dotState }) : null,
+        dotState === 'running' ? h('svg', {
+          className: 'qa-dot', 'data-state': dotState,
+          viewBox: '0 0 16 16', width: 12, height: 12, 'aria-hidden': true,
+        }, h('circle', {
+          cx: 8, cy: 8, r: 6, fill: 'none', stroke: 'currentColor',
+          strokeWidth: 2, strokeLinecap: 'round', pathLength: 100,
+          strokeDasharray: '75 25',
+        })) : dotState ? h('i', { className: 'qa-dot', 'data-state': dotState, 'aria-hidden': true }) : null,
         glyph ? h('span', { className: 'qa-glyph' }, glyph) : null,
         compact ? null : h('span', { className: 'qa-label' }, button.label)
       ),
