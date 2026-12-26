@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
     const LS_SLUGS = 'zyagent.docReview.slugsByProject'
     const LS_NOTIFY_TARGETS = 'zyagent.docReview.notifyByProject'
     const NOTIFY_NONE = '__none__'
+    const NOTIFY_PAGE_SIZE = 6
     const DOC_SCOPE = 'zyr-doc-scope'
     const POLL_MS = 4000
 
@@ -49,6 +50,8 @@ window.__ModuleLoader__.load({
       notifyCurrent: 'current main view',
       notifyUnavailable: 'unavailable session',
       notifyNoGroup: 'No project',
+      notifyNoSessions: 'No other sessions.',
+      notifyShowMore: 'Show more ({count} left)',
       savedNoNotify: 'Note saved — notifications off for this project',
       allProjects: 'All projects',
       projects: 'Projects',
@@ -125,6 +128,8 @@ window.__ModuleLoader__.load({
       notifyCurrent: '当前主视图',
       notifyUnavailable: '会话已不可用',
       notifyNoGroup: '未分组',
+      notifyNoSessions: '没有其它会话。',
+      notifyShowMore: '加载更多（剩余 {count}）',
       savedNoNotify: '已保存批注，此项目已关闭通知（仅保存）',
       allProjects: '所有项目',
       projects: '项目',
@@ -344,7 +349,25 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-field{display:flex;align-items:center;gap:8px;min-width:0}
 .zyr-field-label{font-size:12px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .zyr-select{height:32px;max-width:min(360px,58vw);min-width:0;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
-.zyr-notify-select{max-width:min(280px,58vw)}
+.zyr-notify-field{position:relative;min-width:0}
+.zyr-notify-button{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;height:32px;max-width:min(300px,64vw);min-width:0;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;cursor:pointer}
+@media (hover:hover){.zyr-notify-button:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.zyr-notify-button:focus-visible,.zyr-notify-option:focus-visible,.zyr-notify-group-toggle:focus-visible,.zyr-notify-session:focus-visible,.zyr-notify-more:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.zyr-notify-button-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zyr-notify-chevron{flex:none;color:var(--dsw-alias-label-secondary);font-size:11px}
+.zyr-notify-popover{position:absolute;left:0;top:calc(100% + 6px);z-index:60;display:flex;flex-direction:column;width:min(400px,calc(100vw - 64px));max-height:min(70vh,520px);overflow:auto;padding:6px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-overlay);box-shadow:var(--dsw-shadow-lv2,0 6px 24px rgba(0,0,0,.18))}
+.zyr-notify-option{display:block;width:100%;padding:7px 9px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer}
+@media (hover:hover){.zyr-notify-option:hover,.zyr-notify-group-toggle:hover,.zyr-notify-session:hover,.zyr-notify-more:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.zyr-notify-option[data-on="true"]{background:var(--dsw-alias-interactive-bg-hover);font-weight:600}
+.zyr-notify-divider{height:1px;margin:5px 2px;background:var(--dsw-alias-border-l1)}
+.zyr-notify-empty{padding:10px 8px;color:var(--dsw-alias-label-secondary);font-size:12px}
+.zyr-notify-group + .zyr-notify-group{border-top:1px solid var(--dsw-alias-border-l1)}
+.zyr-notify-group-toggle{display:flex;align-items:center;gap:6px;width:100%;padding:7px 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.zyr-notify-group-name{flex:1 1 auto;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.zyr-notify-group-count{flex:none;color:var(--dsw-alias-label-secondary);font-size:11px}
+.zyr-notify-session{display:block;width:100%;padding:6px 8px 6px 24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.4;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.zyr-notify-session[data-current="true"]{font-weight:600}
+.zyr-notify-more{margin:2px 0 4px 22px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
 .zyr-session{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:300px;padding:5px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zyr-session-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary)}
 .zyr-session[data-off="true"] .zyr-session-dot{background:var(--dsw-alias-state-idle-primary)}
@@ -550,6 +573,8 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       })
       const [showCenter, setShowCenter] = useState(false)
       const [notifyTarget, setNotifyTarget] = useState('')
+      const [notifyOpen, setNotifyOpen] = useState(false)
+      const [expandedNotifyGroups, setExpandedNotifyGroups] = useState({})
       const [docsEpoch, setDocsEpoch] = useState(0)
       const [slug, setSlug] = useState(() => {
         try { return localStorage.getItem(LS_SLUG) || '' } catch { return '' }
@@ -608,6 +633,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 
       const scopeRef = useRef(null)
       const captureTimer = useRef(0)
+      const notifyRef = useRef(null)
 
       // Projects with their per-project document summaries. Refreshing this
       // list never resets the current document if it still exists.
@@ -729,7 +755,9 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       useEffect(() => {
         const onKey = (event) => {
           if (event.key !== 'Escape') return
-          if (compose) {
+          if (notifyOpen) {
+            setNotifyOpen(false)
+          } else if (compose) {
             setCompose(null)
             setComposeError('')
             setDraft('')
@@ -741,7 +769,18 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-      }, [compose, selection, showNotes])
+      }, [notifyOpen, compose, selection, showNotes])
+
+      useEffect(() => {
+        if (!notifyOpen || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
+        const onPointerDown = (event) => {
+          if (notifyRef.current && event.target instanceof Node && !notifyRef.current.contains(event.target)) {
+            setNotifyOpen(false)
+          }
+        }
+        document.addEventListener('mousedown', onPointerDown)
+        return () => document.removeEventListener('mousedown', onPointerDown)
+      }, [notifyOpen])
 
       // Touch selection handles do not produce mouseup/keyup. selectionchange
       // covers mobile and keyboard selection alike; the timer still lets the
@@ -775,6 +814,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 
       function chooseNotifyTarget(value) {
         setNotifyTarget(value)
+        setNotifyOpen(false)
         if (!projectId) return
         try {
           let map = JSON.parse(localStorage.getItem(LS_NOTIFY_TARGETS) || '{}')
@@ -785,9 +825,31 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         } catch { /* private mode / malformed map */ }
       }
 
+      function toggleNotifyMenu() {
+        if (notifyOpen) { setNotifyOpen(false); return }
+        setExpandedNotifyGroups({})
+        setNotifyOpen(true)
+      }
+
+      function toggleNotifyGroup(key) {
+        setExpandedNotifyGroups((previous) => ({
+          ...previous,
+          [key]: previous[key] ? 0 : NOTIFY_PAGE_SIZE,
+        }))
+      }
+
+      function showMoreNotifyGroup(key, shownCount) {
+        setExpandedNotifyGroups((previous) => ({
+          ...previous,
+          [key]: shownCount + NOTIFY_PAGE_SIZE,
+        }))
+      }
+
       function chooseProject(value) {
         if (!value) return
         clearTimeout(captureTimer.current)
+        setNotifyOpen(false)
+        setExpandedNotifyGroups({})
         setProjectId(value)
         setShowCenter(false)
         setDocsEpoch((current) => current + 1)
@@ -1256,6 +1318,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
               }, t('notesToggle', { count: notes.length })),
             ))
 
+      const notifyButtonLabel = notifyTarget === NOTIFY_NONE
+        ? t('notifyNone')
+        : notifyTarget
+          ? (selectedNotifyRow ? selectedNotifyRow.title : notifyTarget)
+          : currentSessionId
+            ? t('notifyAuto', { title: currentSessionTitle || currentSessionId })
+            : t('notifyAutoNone')
+
       return h('div', {
         className: 'zyr-root',
         onMouseUp: scheduleCapture,
@@ -1303,29 +1373,82 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   : docs.map((row) => h('option', { key: row.slug, value: row.slug },
                     (row.title || row.slug) + ' · ' + row.slug))),
               ),
-              h('label', { className: 'zyr-field' },
+              h('div', { className: 'zyr-field zyr-notify-field', ref: notifyRef },
                 h('span', { className: 'zyr-field-label' }, t('notifyLabel')),
-                h('select', {
-                  className: 'zyr-select zyr-notify-select',
-                  value: notifyTarget,
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-notify-button',
+                  'aria-haspopup': 'dialog',
+                  'aria-expanded': notifyOpen ? 'true' : 'false',
                   'aria-label': t('notifyLabel'),
                   title: t('notifyHint'),
-                  onChange: (event) => chooseNotifyTarget(event.target.value),
+                  onClick: toggleNotifyMenu,
                 },
-                  h('option', { value: '' },
-                    currentSessionId
-                      ? t('notifyAuto', { title: currentSessionTitle || currentSessionId })
-                      : t('notifyAutoNone')),
-                  h('option', { value: NOTIFY_NONE }, t('notifyNone')),
-                  notifyTargetMissing
-                    ? h('option', { value: notifyTarget }, t('notifyUnavailable') + ' · ' + notifyTarget)
-                    : null,
-                  notifyGroups.map((group) => h('optgroup', { key: group.key, label: group.label },
-                    group.rows.map((row) => h('option', { key: row.id, value: row.id },
-                      row.title
-                        + (row.running ? ' · ' + t('notifyRunning') : '')
-                        + (row.current ? ' · ' + t('notifyCurrent') : ''))))),
+                  h('span', { className: 'zyr-notify-button-label' }, notifyButtonLabel),
+                  h('span', { className: 'zyr-notify-chevron', 'aria-hidden': true }, notifyOpen ? '▴' : '▾'),
                 ),
+                notifyOpen ? h('div', {
+                  className: 'zyr-notify-popover',
+                  role: 'dialog',
+                  'aria-label': t('notifyLabel'),
+                },
+                  h('button', {
+                    type: 'button',
+                    className: 'zyr-notify-option',
+                    'data-on': notifyTarget === '' ? 'true' : 'false',
+                    'aria-pressed': notifyTarget === '' ? 'true' : 'false',
+                    onClick: () => chooseNotifyTarget(''),
+                  }, currentSessionId
+                    ? t('notifyAuto', { title: currentSessionTitle || currentSessionId })
+                    : t('notifyAutoNone')),
+                  h('button', {
+                    type: 'button',
+                    className: 'zyr-notify-option',
+                    'data-on': notifyTarget === NOTIFY_NONE ? 'true' : 'false',
+                    'aria-pressed': notifyTarget === NOTIFY_NONE ? 'true' : 'false',
+                    onClick: () => chooseNotifyTarget(NOTIFY_NONE),
+                  }, t('notifyNone')),
+                  notifyTargetMissing ? h('button', {
+                    type: 'button',
+                    className: 'zyr-notify-option',
+                    'data-on': 'true',
+                    'aria-pressed': 'true',
+                    onClick: () => chooseNotifyTarget(notifyTarget),
+                  }, t('notifyUnavailable') + ' · ' + notifyTarget) : null,
+                  h('div', { className: 'zyr-notify-divider' }),
+                  notifyGroups.length === 0
+                    ? h('div', { className: 'zyr-notify-empty' }, t('notifyNoSessions'))
+                    : notifyGroups.map((group) => {
+                      const shown = expandedNotifyGroups[group.key] || 0
+                      const expanded = shown > 0
+                      return h('div', { key: group.key, className: 'zyr-notify-group' },
+                        h('button', {
+                          type: 'button',
+                          className: 'zyr-notify-group-toggle',
+                          'aria-expanded': expanded ? 'true' : 'false',
+                          onClick: () => toggleNotifyGroup(group.key),
+                        },
+                          h('span', { className: 'zyr-notify-chevron', 'aria-hidden': true }, expanded ? '▾' : '▸'),
+                          h('span', { className: 'zyr-notify-group-name' }, group.label),
+                          h('span', { className: 'zyr-notify-group-count' }, String(group.rows.length)),
+                        ),
+                        expanded ? group.rows.slice(0, shown).map((row) => h('button', {
+                          key: row.id,
+                          type: 'button',
+                          className: 'zyr-notify-session',
+                          'data-current': row.current ? 'true' : 'false',
+                          onClick: () => chooseNotifyTarget(row.id),
+                        }, row.title
+                          + (row.running ? ' · ' + t('notifyRunning') : '')
+                          + (row.current ? ' · ' + t('notifyCurrent') : ''))) : null,
+                        expanded && group.rows.length > shown ? h('button', {
+                          type: 'button',
+                          className: 'zyr-notify-more',
+                          onClick: () => showMoreNotifyGroup(group.key, shown),
+                        }, t('notifyShowMore', { count: group.rows.length - shown })) : null,
+                      )
+                    }),
+                ) : null,
               ),
               h('button', {
                 type: 'button',

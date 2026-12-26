@@ -100,11 +100,15 @@ The header **Notify** select says where a saved note will wake:
 - `Do not notify (save only)` sends no session id; the note still saves and
   the toast says notifications are off for this project.
 
-Session choices are grouped by their workspace project (the basename of the
-session `cwd`) as `<optgroup>` blocks. The current session's group is first;
-other groups follow by their newest session; sessions inside each group are
-sorted by `updatedAt` descending. Sessions without a `cwd` fall into
-`No project` / `未分组`.
+Session choices live in a custom **Notify** popover (a native `<select>` cannot
+collapse or page). They are grouped by workspace project (the basename of the
+session `cwd`). Every group starts **collapsed** and its header shows the name
+plus session count. Expanding one shows six sessions (sorted by `updatedAt`
+descending), with a `Show more (N left)` button that loads six more until the
+group is exhausted. The current session's group comes first; the other groups
+follow by their newest session. Sessions without a `cwd` go under `No project`
+/ `未分组`. Escape or clicking outside closes the popover; reopening starts
+collapsed again.
 
 The choice is remembered per project in
 `localStorage['zyagent.docReview.notifyByProject']` (absent = Auto). Choosing
