@@ -860,7 +860,10 @@ textarea.qa-input{height:76px;padding:6px 8px;font-family:ui-monospace,SFMono-Re
       });
     };
 
-    return h('div', { className: 'qa-pop', ref: cardRef, style: position, 'data-variant': variant, role: 'dialog', 'aria-label': t('pop.toggle') },
+    // The card is fixed beside the header, so its top overlaps the header's
+    // macOS window-drag rectangle. Electron hit-tests drag regions by geometry
+    // (not z-index); explicitly exclude this interactive viewport.
+    return h('div', { className: 'qa-pop', ref: cardRef, style: position, 'data-variant': variant, 'data-window-drag-exclude': '', role: 'dialog', 'aria-label': t('pop.toggle') },
       h('style', null, CSS),
       h('div', { className: 'qa-pop-head' },
         h('span', { className: 'qa-pop-title' }, button.label),
@@ -1109,7 +1112,7 @@ textarea.qa-input{height:76px;padding:6px 8px;font-family:ui-monospace,SFMono-Re
       });
     };
 
-    return h('div', { className: 'qa-mask', onClick: (event) => {
+    return h('div', { className: 'qa-mask', 'data-window-drag-exclude': '', onClick: (event) => {
       if (event.target === event.currentTarget) { store.overlay = null; notify(); }
     } },
       // The overlay renders outside any strip, so it carries its own styles.
@@ -1386,7 +1389,7 @@ textarea.qa-input{height:76px;padding:6px 8px;font-family:ui-monospace,SFMono-Re
     const scopeOptions = ['global', 'workspace', 'session'];
     const targets = form ? targetOptions(form.scope) : [];
 
-    return h('div', { className: 'qa-mask', onClick: (event) => {
+    return h('div', { className: 'qa-mask', 'data-window-drag-exclude': '', onClick: (event) => {
       if (event.target === event.currentTarget) { store.overlay = null; notify(); }
     } },
       h('style', null, CSS),

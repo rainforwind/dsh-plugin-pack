@@ -463,6 +463,10 @@ await test('clicking a button starts the run and opens its popover', async () =>
   header = renderSlot('conversation.session.header.actions');
   const popover = findAll(renderSlot('shell.overlay'), (node) => node.props && node.props.className === 'qa-pop');
   assert.equal(popover.length, 1, 'popover did not open');
+  // Electron's drag-region hit test uses geometry, not z-index. The card
+  // overlaps the macOS draggable header, so its visible surface must opt out.
+  assert.equal(popover[0].props['data-window-drag-exclude'], '',
+    'the popover must exclude the macOS window-drag region so its controls receive clicks');
 
   // The popover mounts its poll on this render; one more pass picks up the text.
   await flush();
@@ -484,6 +488,8 @@ await test('the popover carries the command and an expand control', async () => 
   let overlay = renderSlot('shell.overlay');
   const dialogs = findAll(overlay, (node) => node.props && node.props['aria-label'] === 'Quick action output');
   assert.equal(dialogs.length, 1, 'output modal did not render');
+  assert.equal(findAll(overlay, (node) => node.props && node.props.className === 'qa-mask')[0].props['data-window-drag-exclude'], '',
+    'the output modal backdrop must exclude the macOS window-drag region');
   assert.ok(textOf(overlay).includes('Clean'), 'output modal title missing');
   assert.ok(textOf(overlay).includes('dist removed'), 'output modal body missing');
 
@@ -732,6 +738,8 @@ await test('the "+" button opens the configuration panel', async () => {
 
   let panel = renderSlot('shell.overlay');
   assert.ok(textOf(panel).includes('Quick actions'), 'panel title missing');
+  assert.equal(findAll(panel, (node) => node.props && node.props.className === 'qa-mask')[0].props['data-window-drag-exclude'], '',
+    'the configuration modal backdrop must exclude the macOS window-drag region');
 
   // First pass still loads; after the config fetch the toolbar appears.
   panel = renderSlot('shell.overlay');
