@@ -349,6 +349,21 @@ function apply(ctx, config = {}) {
     return ''
   }
 
+  function workspaceDirectory(registry, workspace) {
+    // DSH 0.4 removed Workspace.path: a workspace owns a default environment
+    // and the directory is its mainDirectory. Keep the old field as a fallback
+    // for hosts that still expose the previous shape.
+    try {
+      const environments = registry && registry.environments
+      const environmentId = workspace && workspace.defaultEnvironmentId
+      if (environmentId && environments && typeof environments.mainDirectory === 'function') {
+        const path = environments.mainDirectory(environmentId)
+        if (typeof path === 'string' && path) return path
+      }
+    } catch (error) { /* malformed or retired environment */ }
+    return typeof (workspace && workspace.path) === 'string' ? workspace.path : ''
+  }
+
   function workspaceOf(sessionId) {
     if (!sessionId) return { id: '', path: '' }
     const registry = ctx.get('workspaceRegistry')
@@ -357,14 +372,16 @@ function apply(ctx, config = {}) {
       const list = registry.list() || []
       for (const workspace of list) {
         const ids = workspace.sessionIds || []
-        if (ids.indexOf(sessionId) >= 0) return { id: String(workspace.id || ''), path: String(workspace.path || '') }
+        if (ids.indexOf(sessionId) >= 0) {
+          return { id: String(workspace.id || ''), path: workspaceDirectory(registry, workspace) }
+        }
       }
       // Not indexed yet: match the workspace whose directory is this session's
       // working directory, so the instance key and the command agree.
       const dir = sessionDirectory(sessionId)
       if (dir) {
         for (const workspace of list) {
-          const path = String(workspace.path || '')
+          const path = workspaceDirectory(registry, workspace)
           if (path && (path === dir || dir.startsWith(`${path}/`))) {
             return { id: String(workspace.id || ''), path }
           }

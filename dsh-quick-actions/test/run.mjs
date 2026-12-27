@@ -74,10 +74,13 @@ function makeShell() {
   }
 }
 
-// workspaces: [{ id, path, sessionIds }] rows for the registry stub.
+// workspaces: DSH 0.4 [{ id, defaultEnvironmentId, sessionIds }] rows for the
+// registry stub. The directory lives only on the environment, never on the
+// workspace itself (0.4 removed Workspace.path).
 // profileContext: the Host service that names the running profile; omitted by
 // default so every existing case keeps exercising the compat path.
-function makeHost({ shell, workspaces = [], storePath, config = {}, sessionDirs = {}, profileContext, configEditor, sandboxPolicy } = {}) {
+const defaultWorkspaceEnvDirs = { 'env-a': '/proj/a', 'env-b': '/proj/b' }
+function makeHost({ shell, workspaces = [], environmentDirs = defaultWorkspaceEnvDirs, storePath, config = {}, sessionDirs = {}, profileContext, configEditor, sandboxPolicy } = {}) {
   const routes = new Map()
   const webServer = {
     register(route) {
@@ -86,7 +89,15 @@ function makeHost({ shell, workspaces = [], storePath, config = {}, sessionDirs 
       return () => routes.delete(route.path)
     },
   }
-  const registry = { list: () => workspaces }
+  const registry = {
+    list: () => workspaces,
+    environments: {
+      mainDirectory(id) {
+        if (!(id in environmentDirs)) throw new Error(`unknown environment: ${String(id)}`)
+        return environmentDirs[id]
+      },
+    },
+  }
   // `workingDirectory.get(session)` / `agents.get(id)` as the Host serves them:
   // a session created moments ago is in no workspace's `sessionIds` yet, but
   // its own working directory is already known.
@@ -170,8 +181,8 @@ const getConfig = (routes) => call(routes, '/quick-actions/config').then((r) => 
 
 // Two sessions in one workspace, one session in another, one ungrouped.
 const workspaces = [
-  { id: 'ws-a', path: '/proj/a', sessionIds: ['ses-a1', 'ses-a2'] },
-  { id: 'ws-b', path: '/proj/b', sessionIds: ['ses-b1'] },
+  { id: 'ws-a', title: 'A', defaultEnvironmentId: 'env-a', sessionIds: ['ses-a1', 'ses-a2'] },
+  { id: 'ws-b', title: 'B', defaultEnvironmentId: 'env-b', sessionIds: ['ses-b1'] },
 ]
 
 const buttons = [
@@ -365,7 +376,7 @@ await test('unknown or invisible buttons are refused before anything runs', asyn
   assert.equal(shell.executions.length, 0)
 })
 
-await test('{workspace} and {session} expand with the request context', async () => {
+await test('{workspace} expands from the default environment and {session} from the request', async () => {
   const shell = makeShell()
   const { routes } = makeHost({
     shell,

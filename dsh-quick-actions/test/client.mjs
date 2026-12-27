@@ -835,23 +835,25 @@ await test('Escape also dismisses an open popover', async () => {
 });
 
 // The restricted client context only exposes ctx.interval to a fiber that
-// declares `timer` in its inject list; calling it without the declaration is a
-// synchronous throw that kills the whole boot (web boot: N entries did not
-// activate / dsh-quick-actions: failed). The plain stub above always answers
-// ctx.interval, so it stays blind to that guard — this one enforces it.
-await test('apply licenses ctx.interval through the declared timer inject', async () => {
+// declares `std:timer` in its inject list; calling it without the declaration
+// kills the whole boot. DSH 0.4 renamed the service from `timer` to
+// `std:timer`; the old name no longer activates. The plain stub above always
+// answers ctx.interval, so it stays blind to that guard — this one enforces it.
+await test('apply licenses ctx.interval through the declared std:timer inject', async () => {
   assert.ok(Array.isArray(plugin.inject) && plugin.inject.includes('slots'),
     'client inject must declare slots');
-  assert.ok(plugin.inject.includes('timer'),
-    'client inject must declare "timer": the restricted ctx denies ctx.interval without it');
+  assert.ok(plugin.inject.includes('std:timer'),
+    'client inject must declare "std:timer": DSH 0.4 removed the "timer" service key');
+  assert.ok(!plugin.inject.includes('timer'),
+    'the removed "timer" service key must not remain in inject');
 
   const guardIntervals = [];
   const guardedCtx = new Proxy(ctx, {
     get(target, prop, receiver) {
       if (prop === 'interval') {
         return (fn, ms) => {
-          if (!plugin.inject.includes('timer')) {
-            throw new Error('service "timer" is not declared by your plugin. Declare it on the plugin you return: { inject: [\'timer\', …] }');
+          if (!plugin.inject.includes('std:timer')) {
+            throw new Error('service "std:timer" is not declared by your plugin. Declare it on the plugin you return: { inject: [\'std:timer\', …] }');
           }
           guardIntervals.push({ fn, ms });
           return target.interval(fn, ms);

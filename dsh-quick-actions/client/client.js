@@ -22,13 +22,15 @@ window.__ModuleLoader__.load({ id: 'dsh-quick-actions', factory: (require) => {
 
   const NS = 'quick-actions';
   const name = 'dsh-quick-actions-client';
-  // `timer` is a hard dependency: the restricted client context only lets the
-  // timer helpers through when the fiber declares them, and apply() reads
-  // ctx.interval for the 3s poll (and every popover poll reuses it).
+  // `std:timer` is a hard dependency: the restricted client context only lets
+  // the timer helpers through when the fiber declares them, and apply() reads
+  // ctx.interval for the 3s poll (and every popover poll reuses it). DSH 0.4
+  // moved the service key from `timer` to `std:timer`; the old key never
+  // activates.
   // `locale` is declared too: without it ctx.get('locale') hands back nothing,
   // the dictionaries never reach the registry, and the slot's translator falls
   // back to echoing raw keys ("pop.rerun") into the UI.
-  const inject = ['slots', 'timer', 'locale'];
+  const inject = ['slots', 'std:timer', 'locale'];
 
   // ── locale ───────────────────────────────────────────────────────────────
 
