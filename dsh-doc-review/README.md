@@ -89,6 +89,8 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 | GET | `/projects/<pid>/docs/<slug>/document` | rendered fragment: scoped CSS + HTML + `reviewable` |
 | POST | `/projects/<pid>/docs/_preflight` | validate candidate `{slug, html}`: reviewable text, title, script/handler counts, slug availability; no write |
 | POST | `/projects/<pid>/docs/_add` | re-validate then write `<slug>-review.html` (≤2 MiB, `wx` no-overwrite, 409 on slug conflict) |
+| GET | `/projects/<pid>/docs/_project-files` | list `.html` candidates under project `docs/` (excludes the review dir, visual-check, >2 MiB); path + bytes |
+| POST | `/projects/<pid>/docs/_project-file` | `{path}` → safe-read one project HTML candidate (repoRoot-relative, ≤2 MiB) into the dialog |
 | POST | `/projects/<pid>/docs/<slug>/_rename` | `{slug}`: rename the HTML and migrate notes JSON/dest slug; 409 on conflict |
 | POST | `/projects/<pid>/docs/<slug>/_replace` | preflight in replace mode then atomically replace the HTML; notes stay (anchors may become stale) |
 | DELETE | `/projects/<pid>/docs/<slug>` | delete the HTML and its notes JSON (server lock) |
@@ -168,12 +170,20 @@ The document list is **directory-discovered**, not a separate registry:
   reload) to see it; no server restart or per-document flag is needed.
 
 The Documents view also has an **Add document** dialog (also available from
-mobile). It takes a project, an HTML file from the device (or pasted HTML), and
-a slug auto-derived from the file name. `Check` calls `_preflight` and shows
-the title, article text length, script/inline-handler counts, slug availability
-and warnings. `Add document` calls `_add`, writes
-`docs/architecture/review/<slug>-review.html`, refreshes `/projects` and
-auto-selects the new document. Adding still requires:
+mobile). Its source is either:
+
+- **Project documents on this computer** — a list of host-side `.html`
+  candidates under the project's `docs/` tree (`_project-files`). Picking one
+  loads its HTML via `_project-file` and derives the slug from the filename;
+  a project-relative path input can load a file not shown in that list. The
+  review docs directory itself and visual-check files are not listed.
+- **Upload from this phone** (the original file input) — or paste HTML into
+  the source textarea.
+
+`Check` calls `_preflight` and shows the title, article text length,
+script/inline-handler counts, slug availability and warnings. `Add document`
+calls `_add`, writes `docs/architecture/review/<slug>-review.html`, refreshes
+`/projects` and auto-selects the new document. Adding still requires:
 
 - HTML with a non-empty `<article class="doc">` body (`reviewable`), ≤2 MiB;
 - a valid, unused slug; the preflight errors list invalid/duplicate slug;
@@ -183,6 +193,18 @@ auto-selects the new document. Adding still requires:
 `_preflight` and `_add` are Host routes on the authenticated prefix. They write
 no notes JSON and only create the one new HTML file; they never overwrite an
 existing file.
+
+**Document picker.** The Document control is a custom in-page picker, not a
+native `<select>`: on narrow screens it opens an in-page sheet listing each
+document's title, slug, open/total note counts and a “Current” marker. This
+avoids Android Chrome's huge native option list for long Chinese titles.
+
+**Do not notify from compose.** While composing a note, a visible
+`Do not notify — save only` checkbox sits above Save. It toggles the same
+per-project Notify state as the header (`NOTIFY_NONE`); its checked state
+matches the header label and clearing it returns to Auto. The mobile compose
+sheet is allowed to use 90% of the panel and clips its overflow, keeping the
+Save button within the visual viewport.
 
 ### Managing an existing document
 
@@ -314,7 +336,8 @@ project whose server is down only shows its own error card in the Review Center.
   successful write to a temp repo root, slug conflict 409 and non-reviewable/
   traversal rejection. Document-management coverage: `_rename`/`_replace`/
   `delete` proxy payloads, preflight replace mode, invalid slug and
-  doc-not-found. Total: 30 tests.
+  doc-not-found. Project-file candidates: host-side .html scan/filter, safe
+  readback, traversal and missing-file rejection. Total: 31 tests.
 - `python3 -m unittest discover -s tools/doc_review -p "test_server.py"` in
   zyagent — 3 tests for server-side `rename_document` notes migration,
   replace-preserving notes, slug conflict and delete removing notes.
@@ -325,7 +348,9 @@ project whose server is down only shows its own error card in the Review Center.
   through `dsh-lan-proxy`), the mobile sidebar drawer opens Document review as
   a single-column panel with its notes bottom sheet, selection toolbar, and
   compose sheet. `innerWidth = clientWidth = scrollWidth = 390` (no horizontal
-  overflow). A physical phone / iOS Safari and touch gestures were not tested.
+  overflow). Android Chrome was run on a physical phone (it surfaced the 4
+  issues fixed below); the fixes were re-run at 390×844. iOS Safari is not
+  tested.
 - Live: add this bundle to the `desktop` profile, reload the plugin, then
   check `cordis_inspect` Slots for `doc-review` in `sidebar.panellist` and
   `main`. The authenticated API answers 401/503 without a DSH Peer; the page
@@ -334,7 +359,7 @@ project whose server is down only shows its own error card in the Review Center.
   `dsh-plugin-pack` (the TODO document), use the Review Center cards, verify
   each project restores its own last document, then save a note on the
   dsh-plugin-pack TODO and delete it again. Both 1454px and 390×844 views pass.
-- Live task tree: on zyagent, Task tree shows 40 nodes / 702 log entries; P0
+- Live task tree: on zyagent, Task tree shows 40 nodes / 707 log entries; P0
   detail (Markdown + links + children), P1 expand and select, search P3.4.7
   (ancestors forced open), Done kind filter, and the P3.4.7 link
   `Open in Document review` → ui-data-foundation all work. dsh-plugin-pack
@@ -365,6 +390,17 @@ project whose server is down only shows its own error card in the Review Center.
   390 run repeated rename → replace → delete for a `mobile-manage-test` doc;
   the Manage sheet was 390×776 with `innerWidth = clientWidth = scrollWidth =
   390`. All temporary HTML and notes JSON were removed.
+- Live 390 four-fix pass (Tailscale `100.64.0.1:3082`): Document is a custom
+  in-page picker (4 rows with title/slug/open/total and Current marker), not a
+  native select. Add document lists host project files via `_project-files`
+  (includes a temp `docs/phone-source-test...html`); picking it loads HTML via
+  `_project-file`, auto-fills the slug, runs preflight (87 chars) and after
+  add becomes selected with 5 docs. Compose shows a visible
+  `不通知 — 仅保存` checkbox; checking it changes the header Notify to
+  `不通知（仅保存）` and the toast confirms notifications off. Measured compose
+  sheet 425→844 (419 tall), Save button 744→776 inside `visualViewport` 844
+  (`saveVisible=true`). Temp docs/notes removed; reload restored 4 docs,
+  ui-data-foundation and Auto Notify.
 - A note created through the panel writes via `server.py`, returns
   `notify.queued=true` when the current session is live, and the followup
   UserMessage includes `role: 'user'` and a fresh `id`.

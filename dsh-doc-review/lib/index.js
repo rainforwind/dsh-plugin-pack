@@ -12,7 +12,7 @@
  * stays in projects/dsh-doc-review-notify for the standalone page.
  */
 
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import {
@@ -98,6 +98,61 @@ async function reviewDocSlugs(project) {
   return names
     .filter((name) => name.endsWith('.html') && !name.includes('visual-check'))
     .map((name) => reviewFileSlug(name))
+}
+
+async function projectReviewCandidates(project) {
+  const docsRoot = path.resolve(project.repoRoot, 'docs')
+  const reviewRoot = path.resolve(reviewDocsDir(project))
+  const out = []
+  async function walk(directory) {
+    if (out.length >= 200) return
+    let entries
+    try {
+      entries = await readdir(directory, { withFileTypes: true })
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return
+      throw error
+    }
+    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      if (out.length >= 200) return
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+      const full = path.join(directory, entry.name)
+      if (entry.isDirectory()) {
+        await walk(full)
+      } else if (entry.isFile() && entry.name.endsWith('.html') && !entry.name.includes('visual-check')) {
+        if (full === reviewRoot || full.startsWith(reviewRoot + path.sep)) continue
+        const info = await stat(full)
+        if (info.size > REVIEW_DOC_MAX_BYTES) continue
+        out.push({
+          path: path.relative(project.repoRoot, full).split(path.sep).join('/'),
+          bytes: info.size,
+        })
+      }
+    }
+  }
+  await walk(docsRoot)
+  return out.sort((left, right) => left.path.localeCompare(right.path))
+}
+
+function readProjectReviewFile(project, candidatePath) {
+  if (typeof candidatePath !== 'string' || candidatePath.trim() === '') {
+    throw Object.assign(new Error('project document path is required'), { httpStatus: 400 })
+  }
+  if (candidatePath.includes('\0') || path.isAbsolute(candidatePath)) {
+    throw Object.assign(new Error('invalid project document path'), { httpStatus: 400 })
+  }
+  const root = path.resolve(project.repoRoot)
+  const absolute = path.resolve(root, candidatePath)
+  if (!absolute.startsWith(root + path.sep)) {
+    throw Object.assign(new Error('invalid project document path'), { httpStatus: 400 })
+  }
+  if (!absolute.toLowerCase().endsWith('.html')) {
+    throw Object.assign(new Error('project document must be an .html file'), { httpStatus: 400 })
+  }
+  return {
+    absolute,
+    relative: path.relative(root, absolute).split(path.sep).join('/'),
+  }
 }
 
 function reviewScriptCounts(html) {
@@ -499,6 +554,41 @@ async function route(ctx, options, request, response) {
       sendJson(response, 200, { ok: true, ...result })
     } catch (error) {
       sendJson(response, 500, { ok: false, error: 'preflight-failed', detail: String((error && error.message) || error) })
+    }
+    return
+  }
+
+  if (docSegments.length === 1 && docSegments[0] === '_project-files') {
+    if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    try {
+      const files = await projectReviewCandidates(project)
+      sendJson(response, 200, { ok: true, files })
+    } catch (error) {
+      sendJson(response, 500, { ok: false, error: 'project-files-failed', detail: String((error && error.message) || error) })
+    }
+    return
+  }
+
+  if (docSegments.length === 1 && docSegments[0] === '_project-file') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    try {
+      const resolved = readProjectReviewFile(project, body && body.path)
+      const info = await stat(resolved.absolute)
+      if (!info.isFile()) { sendJson(response, 400, { ok: false, error: 'project document is not a file' }); return }
+      if (info.size > REVIEW_DOC_MAX_BYTES) {
+        sendJson(response, 413, { ok: false, error: 'project document is larger than 2 MiB' })
+        return
+      }
+      const html = await readFile(resolved.absolute, 'utf8')
+      sendJson(response, 200, { ok: true, path: resolved.relative, bytes: info.size, html })
+    } catch (error) {
+      const status = (error && error.httpStatus) || (error && error.code === 'ENOENT' ? 404 : 500)
+      sendJson(response, status, { ok: false, error: status === 404 ? 'project document not found' : String((error && error.message) || error) })
     }
     return
   }

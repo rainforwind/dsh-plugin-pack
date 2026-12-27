@@ -99,3 +99,12 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] Client：Manage document 弹层（Rename、Check replacement、Delete 二次确认），手机 bottom sheet
 - [x] 30 Node tests + 3 Python tests；1454 与 390×844 via Tailscale rename→replace→delete 通过
 - [ ] 后续：实体手机真机；undo/审计；旧 slug 外链重写
+
+## 追加：Android 真机四问题修复（2026-12-27）
+
+- [x] Document 下拉换成自定义 in-page picker（不再用 Android 原生大列表）
+- [x] compose 保存按钮裁切：mobile sheet data-compose 90% + overflow hidden + safe padding
+- [x] Add document「项目文档（电脑上）」：`_project-files` / `_project-file`，主机 docs/**.html 候选 + 路径框
+- [x] compose 可见「不通知 — 仅保存」checkbox（与 Notify 状态一致）
+- [x] 31 Node tests；390×844/Tailscale 复测；临时文件清理回 4 docs
+- [ ] 用户手机再做一次修复后真机确认（软键盘/触摸/safe area）

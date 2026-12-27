@@ -486,6 +486,36 @@ test('document preflight rejects non-reviewable HTML, invalid slugs and path esc
   assert.ok(JSON.parse(escape.body).errors.includes('invalid-slug'))
 })
 
+test('project document candidates list host-side HTML and read it back safely', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'doc-review-files-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(path.join(root, 'docs', 'architecture', 'review'), { recursive: true })
+  await mkdir(path.join(root, 'docs', 'sub'), { recursive: true })
+  await writeFile(path.join(root, 'docs', 'guide.html'), '<html><body><article class="doc">Guide</article></body></html>')
+  await writeFile(path.join(root, 'docs', 'sub', 'other.html'), '<html><body>Other</body></html>')
+  await writeFile(path.join(root, 'docs', 'sub', 'skip.visual-check.html'), '<html>skip</html>')
+  await writeFile(path.join(root, 'docs', 'sub', 'notes.txt'), 'not html')
+  await writeFile(path.join(root, 'docs', 'architecture', 'review', 'existing-review.html'), REVIEW_PAGE)
+  const { route } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const base = '/zyagent-doc-review/api/projects/zyagent/docs/'
+  const listed = await call(route, { url: base + '_project-files' })
+  assert.equal(listed.status, 200)
+  const files = JSON.parse(listed.body).files
+  assert.deepEqual(files.map((file) => file.path), ['docs/guide.html', 'docs/sub/other.html'])
+
+  const opened = await call(route, { method: 'POST', url: base + '_project-file', body: { path: 'docs/guide.html' } })
+  assert.equal(opened.status, 200)
+  assert.match(JSON.parse(opened.body).html, /article class="doc"/)
+  assert.equal(JSON.parse(opened.body).path, 'docs/guide.html')
+
+  const escape = await call(route, { method: 'POST', url: base + '_project-file', body: { path: '../etc/passwd' } })
+  assert.equal(escape.status, 400)
+  const missing = await call(route, { method: 'POST', url: base + '_project-file', body: { path: 'docs/nope.html' } })
+  assert.equal(missing.status, 404)
+})
+
 test('document management routes proxy rename/replace/delete and preflight replace mode', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'doc-review-manage-'))
   t.after(() => rm(root, { recursive: true, force: true }))
