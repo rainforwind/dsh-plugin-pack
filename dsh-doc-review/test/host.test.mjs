@@ -443,6 +443,77 @@ test('project plan routes read tree.json and node markdown from that project roo
   assert.equal(JSON.parse(response.body).error, 'plan-node-not-found')
 })
 
+test('plan_tree_list and plan_tree_get read the same tree as the routes without writing', async (t) => {
+  const root = await makePlanRoot(t)
+  const treeFile = path.join(root, 'docs/plan-tree/tree.json')
+  const treeData = JSON.parse(await readFile(treeFile, 'utf8'))
+  treeData.nodes.P1.summary = 'x'.repeat(500)
+  await writeFile(treeFile, JSON.stringify(treeData))
+  const before = await readFile(treeFile, 'utf8')
+
+  const { tools } = makeHarness({
+    projects: [
+      { id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root },
+      { id: 'other', label: 'Other', reviewServerUrl: 'http://b.test', repoRoot: path.join(root, 'missing') },
+    ],
+  })
+  const listTool = tools.find((tool) => tool.name === 'plan_tree_list')
+  const getTool = tools.find((tool) => tool.name === 'plan_tree_get')
+
+  let value = await listTool.execute({})
+  assert.equal(value.project, 'zyagent')
+  assert.equal(value.available, true)
+  assert.equal(value.total, 2)
+  assert.equal(value.logCount, 1)
+  assert.deepEqual(value.nodes.map((node) => node.id), ['P0', 'P1'])
+  assert.equal(value.nodes[0].title, 'Root task')
+  assert.deepEqual(value.nodes[0].children, ['P1'])
+  assert.equal(value.nodes[1].parent, 'P0')
+  assert.equal(value.nodes[1].summaryTruncated, true)
+  assert.equal(value.nodes[1].summary.length, 241)
+  assert.equal(value.nodes[0].markdown, undefined)
+  let rendered = listTool.output.render({}, value)
+  assert.match(rendered[0].text, /Task tree for zyagent: 2 nodes/)
+  assert.match(rendered[0].text, /P0 Root task/)
+
+  const done = await listTool.execute({ kind: 'done' })
+  assert.deepEqual(done.nodes.map((node) => node.id), ['P1'])
+  const query = await listTool.execute({ query: 'ROOT' })
+  assert.deepEqual(query.nodes.map((node) => node.id), ['P0'])
+  const both = await listTool.execute({ kind: 'open', query: 'root' })
+  assert.deepEqual(both.nodes.map((node) => node.id), ['P0'])
+  await assert.rejects(() => listTool.execute({ kind: 'bogus' }), /kind must be one of/)
+  await assert.rejects(() => listTool.execute({ project: 'nope' }), /unknown project/)
+
+  const getValue = await getTool.execute({ nodeId: 'P1' })
+  assert.equal(getValue.project, 'zyagent')
+  assert.equal(getValue.node.id, 'P1')
+  assert.match(getValue.markdown, /# P1/)
+  assert.match(getValue.markdown, /Child body/)
+  rendered = getTool.output.render({}, getValue)
+  assert.match(rendered[0].text, /Task node P1/)
+  assert.match(rendered[0].text, /Child body/)
+  await assert.rejects(() => getTool.execute({ nodeId: 'NOPE' }), /plan-node-not-found/)
+  await assert.rejects(() => getTool.execute({}), /nodeId is required/)
+
+  const missing = await listTool.execute({ project: 'other' })
+  assert.equal(missing.available, false)
+  assert.equal(missing.total, 0)
+  assert.deepEqual(missing.nodes, [])
+  await assert.rejects(() => getTool.execute({ project: 'other', nodeId: 'P0' }), /plan-tree-missing/)
+
+  assert.equal(await readFile(treeFile, 'utf8'), before)
+})
+
+test('plan_tree_get rejects a node whose source escapes the project root', async (t) => {
+  const root = await makePlanRoot(t, { escape: true })
+  const { tools } = makeHarness({
+    projects: [{ id: 'escape', label: 'escape', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const getTool = tools.find((tool) => tool.name === 'plan_tree_get')
+  await assert.rejects(() => getTool.execute({ nodeId: 'P0' }), /invalid-plan-node-path/)
+})
+
 test('a project without a task tree answers available:false; bad source paths are rejected', async (t) => {
   const noTree = await mkdtemp(path.join(tmpdir(), 'dsh-doc-review-no-plan-'))
   t.after(() => rm(noTree, { recursive: true, force: true }))
@@ -612,7 +683,7 @@ test('document management routes proxy rename/replace/delete and preflight repla
   assert.equal(JSON.parse(badRename.body).error, 'invalid-doc-slug')
 })
 
-test('the Host registers discoverable doc-review tools and a doc-review skill', () => {
+test('the Host registers discoverable doc-review and plan-tree tools and skills', () => {
   const { tools, skills } = makeHarness()
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
     'doc_review_create',
@@ -621,6 +692,8 @@ test('the Host registers discoverable doc-review tools and a doc-review skill', 
     'doc_review_list',
     'doc_review_read_document',
     'doc_review_set_status',
+    'plan_tree_get',
+    'plan_tree_list',
   ])
   for (const tool of tools) {
     assert.equal(typeof tool.description, 'string')
@@ -635,6 +708,13 @@ test('the Host registers discoverable doc-review tools and a doc-review skill', 
   assert.match(skill.content, /doc_review_get/)
   assert.match(skill.content, /doc_review_create/)
   assert.deepEqual(skill.invocation, { modelInvocable: true, userInvocable: true })
+  const planSkill = skills.find((entry) => entry.name === 'plan-tree')
+  assert.ok(planSkill, 'plan-tree skill registered')
+  assert.match(planSkill.description, /plan_tree_list/)
+  assert.match(planSkill.description, /read-only/i)
+  assert.match(planSkill.content, /plan_tree_get/)
+  assert.match(planSkill.content, /gen\.py/)
+  assert.deepEqual(planSkill.invocation, { modelInvocable: true, userInvocable: true })
 })
 
 test('doc_review_list returns bounded notes and document context without a shell', async (t) => {

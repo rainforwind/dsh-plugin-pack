@@ -137,3 +137,12 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 390×844 实测：list header 83/toolbar 81/tree 632；detail 673px（y171→844）；`innerWidth=clientWidth=scrollWidth=390`
 - [x] 桌面面板 999px 回归：搜索、树、详情同时显示，无返回条；34 Node + 3 Python tests
 - [ ] 手机横屏（>700px 宽）仍为原堆叠布局，如需可再开短屏断点
+
+## 追加：任务树只读 agent surface（2026-12-27）
+
+- [x] 澄清：Task tree 原本只有 UI 只读 view，未注册 agent tool/skill 属于 v1 边界，不是注入缺失
+- [x] 新增 `plan_tree_list`（project/kind/query；节点摘要、父子、source；无树 `available:false`）与 `plan_tree_get`（nodeId → 元数据 + 完整 Markdown）
+- [x] 新增 runtime skill `plan-tree`；apply 注册 8 个 tools + 2 个 skills
+- [x] 只读：只调用 `readPlanTree`/`readPlanNode`，不写 plan、不运行 gen.py；36 Node tests
+- [x] live：本会话出现两个工具与 `plan-tree` skill；zyagent query P3.4.8 命中 1/40；get 返回完整 Markdown；dsh-plugin-pack `available:false`
+- [ ] 仍不做：任务节点写回/编辑、任务节点 feedback、gen.py 触发、doc→task 反向关联

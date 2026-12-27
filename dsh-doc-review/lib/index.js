@@ -23,6 +23,7 @@ import {
 } from './model.js'
 import { readPlanNode, readPlanTree } from './plan.js'
 import { createDocReviewTools, DOC_REVIEW_SKILL } from './note-tools.js'
+import { createPlanTools, PLAN_TREE_SKILL } from './plan-tools.js'
 import { articleText } from './document-text.js'
 import { createServerController, normalizeServerSpec } from './servers.js'
 
@@ -871,19 +872,25 @@ export function apply(ctx, config = {}) {
   // Agent-facing surface: the tools make notes visible without a shell, and
   // the runtime skill adds one short routing description to the session's
   // skill catalog. Both use the same projects + review-server proxy as the UI.
+  // The plan-tree tools are read-only and read the same tree/node sources as
+  // the Task tree routes; they never write plan files or run gen.py.
   const tools = ctx.get('tools')
   if (tools && typeof tools.register === 'function') {
-    for (const tool of createDocReviewTools({ projects, fetchReview, standaloneUrl, prepareDocument })) {
+    for (const tool of [
+      ...createDocReviewTools({ projects, fetchReview, standaloneUrl, prepareDocument }),
+      ...createPlanTools({ projects }),
+    ]) {
       ctx.effect(() => tools.register(tool), 'dsh-doc-review: tool ' + tool.name)
     }
   } else {
-    console.warn('[dsh-doc-review] tools service unavailable; agent note tools not registered')
+    console.warn('[dsh-doc-review] tools service unavailable; agent tools not registered')
   }
   const skills = ctx.get('skills')
   if (skills && typeof skills.register === 'function') {
     ctx.effect(() => skills.register(DOC_REVIEW_SKILL), 'dsh-doc-review: doc-review skill')
+    ctx.effect(() => skills.register(PLAN_TREE_SKILL), 'dsh-doc-review: plan-tree skill')
   } else {
-    console.warn('[dsh-doc-review] skills service unavailable; doc-review skill not registered')
+    console.warn('[dsh-doc-review] skills service unavailable; agent skills not registered')
   }
 
   // No `auth` value: the webServer default is `required`, so only a live DSH

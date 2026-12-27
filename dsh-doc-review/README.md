@@ -186,10 +186,10 @@ instructs an agent to use).
 
 ## Agent surface
 
-Enabling this bundle registers six Host tools in every agent's tool list and
-one runtime skill in every session's skill catalog. A session therefore learns
-the capability and its tool names without a shell, CLI, environment variable or
-per-session setup.
+Enabling this bundle registers eight Host tools in every agent's tool list and
+two runtime skills in every session's skill catalog. A session therefore learns
+the capabilities and their tool names without a shell, CLI, environment
+variable or per-session setup.
 
 | Tool | Purpose |
 |---|---|
@@ -199,14 +199,26 @@ per-session setup.
 | `doc_review_create` | create an anchored open note from `doc`, `quote`, `text` (optional `occurrence`); the Host locates the quote and computes `start/end/prefix/suffix` |
 | `doc_review_set_status` | mark a note `resolved` or reopen it as `open` after handling it |
 | `doc_review_delete` | permanently delete a note (use when asked to withdraw/remove it) |
+| `plan_tree_list` | read-only list of a project's task nodes: id, parent, title, kind, status, clipped summary, children and source; optional `project`, `kind`, `query` |
+| `plan_tree_get` | read-only node metadata and full Markdown by `nodeId`, with optional `project` |
 
 The `doc-review` skill supplies the workflow: list → get → change the source
 document → verify → set status (and read_document → create for leaving feedback,
 delete only when asked). Tool results truncate list excerpts on purpose and say
 when to call `doc_review_get`.
 
-The tools use this bundle's existing `projects` config and review-server proxy
-(the same single-writer path as the UI); they never read or write
+The `plan-tree` skill covers the task tree the same way: `plan_tree_list` first
+(optionally filtered by `kind` or `query`), then `plan_tree_get` for the full
+Markdown. Both read the same generated `docs/plan-tree/tree.json` and
+`plan/nodes/*.md` as the Task tree routes/UI. `project` is optional and defaults
+to the first configured project (`zyagent`); pass it to read another project.
+A project without a tree returns `available:false` from the list and
+`plan-tree-missing` from get. These tools are strictly read-only: they do not
+write plan files, change node status, or run `gen.py`; task-node status is
+unrelated to doc-review note status.
+
+The doc-review tools use this bundle's existing `projects` config and
+review-server proxy (the same single-writer path as the UI); they never read or write
 `docs/reviews/*.json` directly. `doc_review_create` takes a `quote` from
 `doc_review_read_document` rather than offsets; if the quote repeats, pass
 `occurrence` (1-based) or a longer quote. It creates an `open` note and does
@@ -422,8 +434,12 @@ project whose server is down only shows its own error card in the Review Center.
   `/servers` status, start (detached process with the configured script and
   `--root`), idempotent start, stop (process gone, port released, PID file
   removed), and stopping a server started outside the plugin through listener
-  PID discovery. The Host entry exports the `webServer` / `tools` / `skills`
-  service dependencies. Total: 34 tests.
+  PID discovery. Plan agent-surface coverage: tool/skill registration, list
+  order and summary clipping, kind/query filters, unknown project/invalid
+  kind, missing tree (`available:false` / `plan-tree-missing`), full node
+  Markdown, unknown node, escaping source path, and an unchanged tree file
+  after read-only calls. The Host entry exports the `webServer` / `tools` /
+  `skills` service dependencies. Total: 36 tests.
 - `python3 -m unittest discover -s tools/doc_review -p "test_server.py"` in
   zyagent — 3 tests for server-side `rename_document` notes migration,
   replace-preserving notes, slug conflict and delete removing notes.
@@ -468,6 +484,15 @@ project whose server is down only shows its own error card in the Review Center.
   start 975, end 993; the UI Jump highlighted exactly the quoted sentence;
   `doc_review_delete` removed it and the UI poll dropped back to 2 notes
   (timestamp-only JSON change restored).
+- Live plan-tree agent surface (2026-12-27): after the plugin reload the
+  session exposed `plan_tree_list` / `plan_tree_get` and the skill catalog
+  listed `plan-tree`; loading it returned the read-only workflow.
+  `plan_tree_list({project:'zyagent', query:'P3.4.8'})` returned 40 nodes with
+  1 match and the log count; `plan_tree_get({project:'zyagent', nodeId:'P3.4.8'})`
+  returned the node metadata and full Markdown;
+  `plan_tree_list({project:'dsh-plugin-pack'})` returned
+  `available:false` (no docs/plan-tree/tree.json). No plan file was written and
+  `gen.py` was not run.
 - Live Add document (desktop 1454 and phone-width 390×844 through the Tailscale
   proxy `100.64.0.1:3082`): the dialog is a full-width bottom sheet (390×658),
   file input + File.text() auto-fills HTML and slug, preflight shows title/text
