@@ -163,3 +163,10 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 真实修改 P3.4.8/P0 状态 → gen 生成 → 冲突/还原 → 数据 diff 空、`gen.py --check` 40 nodes/715 logs；4 个 writer 测试
 - [x] 修复手机点已选中节点卡 Loading（同 id 保留已加载节点）
 - [ ] 仍不做：节点正文/id/parent 编辑、自动提交 git、读取时隐式生成、live 通知（UI 用不通知路径；followup 分支有单测）
+
+## 追加：批注/反馈保存快捷键（2026-12-27）
+
+- [x] 文档批注 compose：Command+Enter（Windows/Linux 为 Ctrl+Enter）提交 Save note；普通 Enter 换行；IME 组合中不触发
+- [x] 节点 feedback compose 复用同一快捷键；桌面显示 `⌘/Ctrl + Enter` 提示，coarse pointer 隐藏；Save 按钮带 title 与 `aria-keyshortcuts`
+- [x] headless live：Meta+Enter 保存文档批注（Notes 12→13，随后删除并还原 notes JSON）；Ctrl+Enter 保存节点反馈（随后删除）
+- [x] 38 Node tests 通过（Client-only 改动，无新增测试数）

@@ -247,6 +247,8 @@ window.__ModuleLoader__.load({
       delete: 'Delete',
       confirmDelete: 'Delete this note?',
       saved: 'Note saved',
+      saveShortcutLabel: '⌘/Ctrl + Enter',
+      saveShortcutTitle: 'Press Command + Enter to save (Ctrl + Enter on Windows/Linux)',
       savedNotified: 'Note saved — notified {title}',
       savedNotLive: 'Note saved — that session is not live, so it was not notified',
       savedNoSession: 'Note saved — no current session, so it was not notified',
@@ -489,6 +491,8 @@ window.__ModuleLoader__.load({
       delete: '删除',
       confirmDelete: '删除这条批注？',
       saved: '已保存批注',
+      saveShortcutLabel: '⌘/Ctrl + Enter',
+      saveShortcutTitle: '按 Command + Enter 保存（Windows/Linux 为 Ctrl + Enter）',
       savedNotified: '已保存批注，并已通知：{title}',
       savedNotLive: '已保存批注；目标会话不在线，未通知',
       savedNoSession: '已保存批注；当前没有打开的会话，未通知',
@@ -911,6 +915,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-compose-quote{margin:0;padding-left:8px;border-left:2px solid var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}
 .zyr-textarea{width:100%;min-height:84px;resize:vertical;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:1.5}
 .zyr-compose-actions{display:flex;justify-content:flex-end;gap:6px}
+.zyr-shortcut-hint{margin-right:auto;color:var(--dsw-alias-label-secondary);font-size:11px;white-space:nowrap}
 .zyr-selectionbar{position:absolute;left:50%;bottom:16px;z-index:15;transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100% - 32px);padding:6px 8px 6px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-overlay);box-shadow:var(--dsw-shadow-lv2,0 6px 24px rgba(0,0,0,.18))}
 .zyr-selection-quote{max-width:min(46vw,420px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:12px}
 .zyr-toast{position:absolute;left:50%;bottom:70px;z-index:30;transform:translateX(-50%);max-width:min(90%,560px);padding:8px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-overlay);box-shadow:var(--dsw-shadow-lv2,0 6px 24px rgba(0,0,0,.18));color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
@@ -1006,6 +1011,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-btn-sm{height:32px;padding:0 10px}
   .zyr-tab{height:32px}
   .zyr-iconbtn{width:36px;height:36px}
+  .zyr-shortcut-hint{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   .zyr-notes{transition:none}
@@ -2431,6 +2437,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         }
       }
 
+      function onModEnter(event, submit) {
+        if (!event || event.key !== 'Enter') return
+        if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+        if (event.isComposing || event.keyCode === 229 || (event.nativeEvent && event.nativeEvent.isComposing)) return
+        event.preventDefault()
+        submit(event)
+      }
+
       async function changeStatus(note, status) {
         setBusyNoteIds((previous) => ({ ...previous, [note.id]: true }))
         try {
@@ -2595,6 +2609,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             disabled: saving,
             autoFocus: true,
             onChange: (event) => setDraft(event.target.value),
+            onKeyDown: (event) => onModEnter(event, saveCompose),
           }),
           h('label', { className: 'zyr-compose-notify' },
             h('input', {
@@ -2607,11 +2622,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
           ),
           composeError ? h('div', { className: 'zyr-error' }, composeError) : null,
           h('div', { className: 'zyr-compose-actions' },
+            h('span', { className: 'zyr-shortcut-hint', title: t('saveShortcutTitle') }, t('saveShortcutLabel')),
             h('button', { type: 'button', className: 'zyr-btn', disabled: saving, onClick: cancelCompose }, t('cancel')),
             h('button', {
               type: 'submit',
               className: 'zyr-btn zyr-btn-primary',
               disabled: saving || !draft.trim(),
+              title: t('saveShortcutTitle'),
+              'aria-keyshortcuts': 'Meta+Enter Control+Enter',
             }, saving ? t('saving') : t('save')),
           ),
         )
@@ -2871,6 +2889,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             'aria-label': t('planFeedbackPlaceholder'),
             disabled: planFeedbackBusy,
             onChange: (event) => setPlanFeedbackDraft(event.target.value),
+            onKeyDown: (event) => onModEnter(event, submitPlanFeedback),
           }),
           h('div', { className: 'zyr-adddoc-small' },
             planFeedbackMute || !effectiveNotifySessionId
@@ -2887,10 +2906,13 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             ? h('div', { className: 'zyr-error', role: 'alert' }, planFeedbackActionError)
             : null,
           h('div', { className: 'zyr-compose-actions' },
+            h('span', { className: 'zyr-shortcut-hint', title: t('saveShortcutTitle') }, t('saveShortcutLabel')),
             h('button', {
               type: 'button',
               className: 'zyr-btn zyr-btn-primary',
               disabled: planFeedbackBusy || planFeedbackDraft.trim() === '',
+              title: t('saveShortcutTitle'),
+              'aria-keyshortcuts': 'Meta+Enter Control+Enter',
               onClick: submitPlanFeedback,
             }, planFeedbackBusy ? t('saving') : t('planFeedbackSave')),
           ),

@@ -328,6 +328,14 @@ matches the header label and clearing it returns to Auto. The mobile compose
 sheet is allowed to use 90% of the panel and clips its overflow, keeping the
 Save button within the visual viewport.
 
+**Save shortcut.** In the note compose textarea, Command+Enter (Ctrl+Enter on
+Windows/Linux) submits Save note; plain Enter still inserts a newline, and
+keydown events during IME composition are ignored. The node feedback composer
+in the Task tree uses the same shortcut for Save feedback. On fine pointers the
+compose footer shows a `⌘/Ctrl + Enter` hint and the Save button carries a
+title plus `aria-keyshortcuts="Meta+Enter Control+Enter"`; the hint is hidden on
+coarse pointers.
+
 ### Managing an existing document
 
 The Documents view has a **Manage document** dialog for the current slug:
@@ -560,6 +568,14 @@ project whose server is down only shows its own error card in the Review Center.
   feedback panel 353×396, and the edit bottom sheet 390×461 with fields and
   buttons inside the viewport. Found and fixed a mobile bug where tapping the
   already-selected first node kept `Loading node…`.
+- Save-shortcut live pass (2026-12-27, headless Chrome): selected text → Add
+  note → typed a draft → muted notify → dispatched `Meta+Enter`: compose closed
+  and toast `Note saved — notifications off for this project` appeared, Notes
+  went 12 → 13; the test note was then deleted and the notes JSON timestamp
+  restored. In the Task tree feedback composer, `Ctrl+Enter` saved
+  (`Feedback saved (not notified)`, `Feedback 1/1`); that test feedback was
+  deleted. Both composers had the hint, title and `aria-keyshortcuts`; plain
+  Enter was not intercepted by the shortcut handler.
 - Live Add document (desktop 1454 and phone-width 390×844 through the Tailscale
   proxy `100.64.0.1:3082`): the dialog is a full-width bottom sheet (390×658),
   file input + File.text() auto-fills HTML and slug, preflight shows title/text
