@@ -16,7 +16,7 @@ DSH 出于安全考虑只在回环地址提供 Web 服务，`dsh web --host 0.0.
 - **零侵入**：只消费 `webServer` 服务与 `webserver/entry-url` 事件（`connection` 仅用于等待认证组合就绪），不读写别人的私有服务、不改写任何组合行，卸载即消失。额外注册的唯一路由是认证的 `GET /dsh-lan-proxy/urls`（`auth: 'required'`），供设置面板刷新带 token 的地址；没有未认证状态路由。
 - **热配置**：配置即本插件组合行的 `config`（`cordis.patch.yml` 或 Settings 页面），保存后 dsh 重启该行、代理立刻按新配置重绑，无需重启 `dsh web`。
 - **不阻塞启动**：绑不上去不是故障状态。VPN / Tailscale 没起、端口被别人占着时，插件只打印一行 `waiting to serve …` 并进入退避重试（接口类 5s→15s，端口类 5s→60s），地址一出现就自动接上并补一行 `bound …`；dsh 的启动与关闭都不受影响。
-- **版本**：需要 dsh >= 0.2.2（登录地址改由 Token provider 通过 `webserver/entry-url` 签发）；已在 dsh 0.3.0-rc.1 验证。配置段由行 id 派生、浏览器半用 `configForms`，这两条从 0.1.7 起就没有变过。
+- **版本**：需要 dsh >= 0.2.2（登录地址改由 Token provider 通过 `webserver/entry-url` 签发）；已在 dsh 0.3.0-rc.1 和 0.4.0-rc.1 验证。配置段由行 id 派生、浏览器半用 `configForms`，这两条从 0.1.7 起就没有变过。
 
 ## 安装
 
