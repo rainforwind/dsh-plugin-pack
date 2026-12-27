@@ -48,6 +48,27 @@ The standalone server is the only writer of `docs/reviews/*.json`, so its
 in-process `_LOCK` still serializes every update. The Host plugin proxies to
 it with HTTP rather than editing the files.
 
+### DSH 0.4 startup ordering
+
+DSH 0.4 can compose and apply user bundles before the Web carrier exists. The
+Host entry therefore declares `export const inject = ['webServer', 'tools',
+'skills']`; Cordis defers `apply` until all three services are available. Do
+not replace this with an immediate `ctx.get('webServer')` early return: before
+0.4 that check normally passed, but on 0.4 it could run first and return,
+silently skipping the tools, the `doc-review` skill and the HTTP route (the UI
+then shows `Could not load documents: HTTP 404` while the bundle row still
+looks active). The `inject` list is covered by a host test.
+
+The two standalone `tools/doc_review/server.py` processes are independent of
+DSH and do not survive an app upgrade/restart. If the panel loads but shows
+`fetch failed` with `0 docs`, check and restart them from the zyagent checkout:
+
+```sh
+python3 -B tools/doc_review/server.py --host 100.64.0.1 --port 12627
+python3 -B tools/doc_review/server.py --host 100.64.0.1 --port 12628 \
+  --root /Users/zhou/workspace/dsh-plugin-pack
+```
+
 ## Task tree view
 
 `Documents` and `Task tree` are two internal views of this one bundle. The task
@@ -346,7 +367,8 @@ project whose server is down only shows its own error card in the Review Center.
   traversal rejection. Document-management coverage: `_rename`/`_replace`/
   `delete` proxy payloads, preflight replace mode, invalid slug and
   doc-not-found. Project-file candidates: host-side .html scan/filter, safe
-  readback, traversal and missing-file rejection. Total: 31 tests.
+  readback, traversal and missing-file rejection. The Host entry exports the
+  `webServer` / `tools` / `skills` service dependencies. Total: 32 tests.
 - `python3 -m unittest discover -s tools/doc_review -p "test_server.py"` in
   zyagent — 3 tests for server-side `rename_document` notes migration,
   replace-preserving notes, slug conflict and delete removing notes.

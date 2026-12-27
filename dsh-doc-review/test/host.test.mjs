@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { apply, normalizeProjects } from '../lib/index.js'
+import { apply, inject, normalizeProjects } from '../lib/index.js'
 import { consumeLegacyNotify } from '../lib/model.js'
 import { articleText, locateQuote } from '../lib/document-text.js'
 
@@ -98,6 +98,12 @@ test('routes are registered as an authenticated prefix', () => {
   const { route } = makeHarness()
   assert.equal(route.kind, 'prefix')
   assert.equal(route.auth, 'required')
+})
+
+test('declares the Web carrier and agent services so Cordis defers apply until they are ready', () => {
+  for (const service of ['webServer', 'tools', 'skills']) {
+    assert.ok(inject.includes(service), `inject must declare ${service}`)
+  }
 })
 
 test('creating a note writes via the review server, suppresses its fixed-env notify and wakes the given session', async (t) => {

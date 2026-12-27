@@ -114,3 +114,10 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] ≤700px 隐藏 kicker/subtitle；title + 文档/任务树 tabs 同行；gap/padding 压缩
 - [x] Refresh 移到 Document 同行（390 三行控件；桌面顺序也更合理）
 - [x] 390×844 实测 header 159px / body 637px / sw=390；桌面不变
+
+## 追加：DSH 0.4 升级后 Review 不可用（2026-12-27）
+
+- [x] Host 声明 `inject = ['webServer','tools','skills']`，避免 0.4 早 apply 时 early return 跳过 tools/skill/路由
+- [x] 新增 inject 回归断言；32 Node tests + 3 Python tests
+- [x] 重启两个 standalone review server（12627/12628）；UI 恢复 4 docs、notes 可读
+- [ ] 完整退出/冷启动 DSH 后再确认一次

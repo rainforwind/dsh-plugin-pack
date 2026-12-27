@@ -26,6 +26,11 @@ import { createDocReviewTools, DOC_REVIEW_SKILL } from './note-tools.js'
 import { articleText } from './document-text.js'
 
 export const name = 'dsh-doc-review'
+// DSH 0.4 can activate user bundles before the Web carrier is available.
+// Declaring the services makes Cordis defer this plugin's apply until they
+// exist instead of letting the early `ctx.get('webServer')` check return
+// before tools, skills and routes are registered.
+export const inject = ['webServer', 'tools', 'skills']
 
 const API_PREFIX = '/zyagent-doc-review/api'
 const DEFAULT_REVIEW_SERVER_URL = 'http://100.64.0.1:12627'
