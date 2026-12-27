@@ -514,6 +514,187 @@ test('plan_tree_get rejects a node whose source escapes the project root', async
   await assert.rejects(() => getTool.execute({ nodeId: 'P0' }), /invalid-plan-node-path/)
 })
 
+test('plan feedback routes save and notify; feedback tools list, get, create, resolve and delete', async (t) => {
+  const root = await makePlanRoot(t)
+  const { route, tools, followups } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const notes = new Map()
+  let sequence = 0
+  const newNote = (node, text) => {
+    sequence += 1
+    return {
+      id: 'pf-' + sequence, node, text, status: 'open',
+      created_at: '2026-12-27T00:00:00Z', updated_at: '2026-12-27T00:00:00Z',
+    }
+  }
+  const calls = installFetch(t, (pathname, init, body) => {
+    const method = String(init.method || 'GET').toUpperCase()
+    if (pathname === '/api/plan-feedback/P0/notes' && method === 'POST') {
+      const note = newNote('P0', body.text)
+      notes.set(note.id, note)
+      return { status: 201, body: { ok: true, note } }
+    }
+    if (pathname === '/api/plan-feedback/P0' && method === 'GET') {
+      return { status: 200, body: { ok: true, node: 'P0', notes: [...notes.values()].filter((note) => note.node === 'P0') } }
+    }
+    if (pathname === '/api/plan-feedback' && method === 'GET') {
+      return { status: 200, body: { ok: true, notes: [...notes.values()] } }
+    }
+    if (pathname === '/api/plan-feedback/P0/notes/pf-1/status' && method === 'POST') {
+      const note = notes.get('pf-1')
+      if (note) note.status = body.status
+      return { status: 200, body: { ok: true, note } }
+    }
+    if (pathname === '/api/plan-feedback/P0/notes/pf-2' && method === 'DELETE') {
+      const note = notes.get('pf-2')
+      notes.delete('pf-2')
+      return { status: 200, body: { ok: true, deleted: true, note } }
+    }
+    return undefined
+  })
+  const base = '/zyagent-doc-review/api/projects/zyagent/plan'
+
+  let response = await call(route, {
+    method: 'POST',
+    url: base + '/node/P0/feedback',
+    body: { text: 'please clarify this', sessionId: LIVE },
+  })
+  assert.equal(response.status, 201)
+  let payload = JSON.parse(response.body)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.note.id, 'pf-1')
+  assert.equal(payload.notify.ok, true)
+  assert.equal(followups.length, 1)
+  const followupText = followups[0].content[0].text
+  assert.match(followupText, /新的任务树节点反馈/)
+  assert.match(followupText, /任务节点: P0｜Root task/)
+  assert.match(followupText, /plan_feedback_get/)
+  assert.match(followupText, /please clarify this/)
+  assert.ok(calls.some((entry) => entry.pathname === '/api/plan-feedback/P0/notes'
+    && entry.method === 'POST' && entry.body.notify === false && entry.body.text === 'please clarify this'))
+
+  const listTool = tools.find((tool) => tool.name === 'plan_feedback_list')
+  const getTool = tools.find((tool) => tool.name === 'plan_feedback_get')
+  const createTool = tools.find((tool) => tool.name === 'plan_feedback_create')
+  const setTool = tools.find((tool) => tool.name === 'plan_feedback_set_status')
+  const deleteTool = tools.find((tool) => tool.name === 'plan_feedback_delete')
+
+  let value = await listTool.execute({ project: 'zyagent' })
+  assert.equal(value.total, 1)
+  assert.equal(value.notes[0].id, 'pf-1')
+  assert.equal(value.notes[0].nodeTitle, 'Root task')
+  value = await getTool.execute({ noteId: 'pf-1' })
+  assert.equal(value.note.text, 'please clarify this')
+  assert.equal(value.note.nodeTitle, 'Root task')
+  const rendered = getTool.output.render({}, value)
+  assert.match(rendered[0].text, /Plan feedback pf-1/)
+  assert.match(rendered[0].text, /please clarify this/)
+
+  value = await createTool.execute({ project: 'zyagent', nodeId: 'P0', text: 'tool feedback' })
+  assert.equal(value.note.id, 'pf-2')
+  assert.equal(value.notified, false)
+  assert.equal(followups.length, 1, 'agent tool feedback does not notify a session')
+  value = await listTool.execute({ project: 'zyagent', status: 'open' })
+  assert.equal(value.total, 2)
+
+  response = await call(route, { method: 'POST', url: base + '/node/P0/feedback/pf-1/status', body: { status: 'resolved' } })
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(response.body).note.status, 'resolved')
+  value = await setTool.execute({ noteId: 'pf-1', status: 'open' })
+  assert.equal(value.note.status, 'open')
+  value = await deleteTool.execute({ noteId: 'pf-2' })
+  assert.equal(value.deleted, true)
+  assert.equal(value.note.id, 'pf-2')
+  value = await listTool.execute({ project: 'zyagent', status: 'all' })
+  assert.equal(value.total, 1)
+
+  await assert.rejects(() => getTool.execute({ noteId: 'pf-missing' }), /plan feedback not found/)
+})
+
+test('plan node writes require etag and whitelisted fields, report conflicts and regenerate', async (t) => {
+  const root = await makePlanRoot(t)
+  await writeFile(
+    path.join(root, 'plan/nodes/P0.md'),
+    '---\nid: P0\nparent: \nstatus: open\nstate: open\ncleanup: pending\nreviewed: 2026-12-27\n---\n'
+      + '# P0｜Root task\n\nRoot body.\n',
+  )
+  const writerDir = path.join(root, 'tools/plan-tree')
+  await mkdir(writerDir, { recursive: true })
+  const script = [
+    '#!/usr/bin/env python3',
+    'import json, sys',
+    'request = json.loads(sys.stdin.read() or "{}")',
+    'if request.get("action") == "update":',
+    '    if request.get("etag") == "sha256:stale":',
+    '        print(json.dumps({"ok": False, "error": "plan-node-conflict", "detail": "stale", "httpStatus": 409, "currentEtag": "sha256:current"}))',
+    '        sys.exit(1)',
+    '    print(json.dumps({"ok": True, "action": "update", "nodeId": request.get("nodeId"), "changed": {"state": {"from": "open", "to": "done"}}, "generated": ["docs/plan-tree/tree.json"]}))',
+    'elif request.get("action") == "regenerate":',
+    '    print(json.dumps({"ok": True, "action": "regenerate", "generated": []}))',
+    'else:',
+    '    print(json.dumps({"ok": False, "error": "invalid-plan-request", "detail": "bad action", "httpStatus": 400})); sys.exit(1)',
+  ].join('\n')
+  await writeFile(path.join(writerDir, 'write.py'), script)
+  const { route, tools } = makeHarness({
+    projects: [{ id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test', repoRoot: root }],
+  })
+  const base = '/zyagent-doc-review/api/projects/zyagent/plan'
+
+  let response = await call(route, { url: base + '/node/P0' })
+  assert.equal(response.status, 200)
+  let payload = JSON.parse(response.body)
+  assert.match(payload.etag, /^sha256:[0-9a-f]{16}$/)
+  assert.equal(payload.frontmatter.state, 'open')
+  assert.equal(payload.frontmatter.cleanup, 'pending')
+  const etag = payload.etag
+
+  response = await call(route, {
+    method: 'POST', url: base + '/node/P0',
+    body: { etag, state: 'done', status: 'updated status' },
+  })
+  assert.equal(response.status, 200)
+  payload = JSON.parse(response.body)
+  assert.equal(payload.changed.state.to, 'done')
+  assert.deepEqual(payload.generated, ['docs/plan-tree/tree.json'])
+
+  response = await call(route, { method: 'POST', url: base + '/node/P0', body: { etag, parent: 'P9' } })
+  assert.equal(response.status, 400)
+  assert.equal(JSON.parse(response.body).error, 'invalid-plan-patch')
+  response = await call(route, { method: 'POST', url: base + '/node/P0', body: { state: 'done' } })
+  assert.equal(response.status, 400)
+  assert.equal(JSON.parse(response.body).error, 'plan-etag-required')
+  response = await call(route, { method: 'POST', url: base + '/node/P0', body: { etag: 'sha256:stale', state: 'done' } })
+  assert.equal(response.status, 409)
+  payload = JSON.parse(response.body)
+  assert.equal(payload.error, 'plan-node-conflict')
+  assert.equal(payload.currentEtag, 'sha256:current')
+
+  response = await call(route, { method: 'POST', url: base + '/regenerate' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(JSON.parse(response.body).generated, [])
+
+  const getTool = tools.find((tool) => tool.name === 'plan_tree_get')
+  const value = await getTool.execute({ nodeId: 'P0' })
+  assert.match(value.etag, /^sha256:/)
+  assert.equal(value.frontmatter.state, 'open')
+  const updateTool = tools.find((tool) => tool.name === 'plan_tree_update')
+  const updated = await updateTool.execute({ nodeId: 'P0', etag: value.etag, state: 'done' })
+  assert.equal(updated.changed.state.to, 'done')
+  assert.ok(updated.generated.includes('docs/plan-tree/tree.json'))
+  const regenTool = tools.find((tool) => tool.name === 'plan_tree_regenerate')
+  const regenerated = await regenTool.execute({ project: 'zyagent' })
+  assert.deepEqual(regenerated.generated, [])
+  await assert.rejects(
+    () => updateTool.execute({ nodeId: 'P0', state: 'done' }),
+    /etag is required/,
+  )
+  await assert.rejects(
+    () => updateTool.execute({ nodeId: 'P0', etag: value.etag }),
+    /patch must contain at least one field/,
+  )
+})
+
 test('a project without a task tree answers available:false; bad source paths are rejected', async (t) => {
   const noTree = await mkdtemp(path.join(tmpdir(), 'dsh-doc-review-no-plan-'))
   t.after(() => rm(noTree, { recursive: true, force: true }))
@@ -692,8 +873,15 @@ test('the Host registers discoverable doc-review and plan-tree tools and skills'
     'doc_review_list',
     'doc_review_read_document',
     'doc_review_set_status',
+    'plan_feedback_create',
+    'plan_feedback_delete',
+    'plan_feedback_get',
+    'plan_feedback_list',
+    'plan_feedback_set_status',
     'plan_tree_get',
     'plan_tree_list',
+    'plan_tree_regenerate',
+    'plan_tree_update',
   ])
   for (const tool of tools) {
     assert.equal(typeof tool.description, 'string')
@@ -711,8 +899,11 @@ test('the Host registers discoverable doc-review and plan-tree tools and skills'
   const planSkill = skills.find((entry) => entry.name === 'plan-tree')
   assert.ok(planSkill, 'plan-tree skill registered')
   assert.match(planSkill.description, /plan_tree_list/)
-  assert.match(planSkill.description, /read-only/i)
+  assert.match(planSkill.description, /plan_feedback_/)
+  assert.match(planSkill.description, /plan_tree_update/)
   assert.match(planSkill.content, /plan_tree_get/)
+  assert.match(planSkill.content, /plan_feedback_create/)
+  assert.match(planSkill.content, /plan_tree_update/)
   assert.match(planSkill.content, /gen\.py/)
   assert.deepEqual(planSkill.invocation, { modelInvocable: true, userInvocable: true })
 })

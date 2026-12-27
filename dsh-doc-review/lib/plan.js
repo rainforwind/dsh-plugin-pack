@@ -9,6 +9,7 @@
  * by lookup in tree.json, never by accepting a caller-supplied path.
  */
 
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -23,6 +24,27 @@ export class PlanDataError extends Error {
 
 export function planTreePath(projectRoot) {
   return path.join(projectRoot, 'docs', 'plan-tree', 'tree.json')
+}
+
+/**
+ * Parse the simple `key: value` front matter contract used by plan/nodes.
+ * Values are kept as strings, matching gen.py's parser (no YAML library).
+ */
+export function parsePlanFrontMatter(markdown) {
+  const match = /^---\n(.*?)\n---\n/s.exec(String(markdown || '').replace(/\r\n/g, '\n'))
+  if (!match) return null
+  const meta = {}
+  for (const line of match[1].split('\n')) {
+    const index = line.indexOf(':')
+    if (index < 0) continue
+    meta[line.slice(0, index).trim()] = line.slice(index + 1).trim()
+  }
+  return meta
+}
+
+function planEtag(markdown) {
+  const normalized = String(markdown || '').replace(/\r\n/g, '\n')
+  return 'sha256:' + createHash('sha256').update(normalized, 'utf8').digest('hex').slice(0, 16)
 }
 
 /** @returns {Promise<{nodes: object, roots: string[], order: string[], logCount: number}|null>} */
@@ -51,7 +73,7 @@ export async function readPlanTree(projectRoot) {
   }
 }
 
-/** @returns {Promise<{node: object, markdown: string}>} */
+/** @returns {Promise<{node: object, markdown: string, frontmatter: object|null, etag: string}>} */
 export async function readPlanNode(projectRoot, nodeId) {
   const tree = await readPlanTree(projectRoot)
   if (!tree) throw new PlanDataError('plan-tree-missing', 'no docs/plan-tree/tree.json', 404)
@@ -73,5 +95,10 @@ export async function readPlanNode(projectRoot, nodeId) {
   } catch (error) {
     throw new PlanDataError('plan-node-unreadable', String((error && error.message) || error), 404)
   }
-  return { node, markdown }
+  return {
+    node,
+    markdown,
+    frontmatter: parsePlanFrontMatter(markdown),
+    etag: planEtag(markdown),
+  }
 }

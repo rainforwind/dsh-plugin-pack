@@ -76,6 +76,45 @@ window.__ModuleLoader__.load({
       planChildren: 'Child nodes',
       planToggleChildren: 'Expand or collapse child nodes',
       planBackToTree: 'Task tree',
+      planEdit: 'Edit node',
+      planEditTitle: 'Edit task node',
+      planEditHint: 'Only state, status, cleanup and reviewed change. The node body, id and parent stay untouched; saving runs gen.py under a lock and rolls back on failure.',
+      planEditState: 'State',
+      planEditStatus: 'Status summary',
+      planEditCleanup: 'Cleanup',
+      planEditReviewed: 'Reviewed',
+      planCleanupDone: 'done',
+      planCleanupPending: 'pending',
+      planSave: 'Save and regenerate',
+      planSaving: 'Saving and regenerating…',
+      planUpdated: 'Node updated and task tree regenerated: {id}',
+      planRegenerate: 'Regenerate',
+      planRegenerating: 'Regenerating…',
+      planRegenerated: 'Task tree regenerated: {files}',
+      planRegeneratedNoChange: 'Task tree is already up to date',
+      planRegenerateError: 'Could not regenerate the task tree: {error}',
+      planFeedback: 'Feedback',
+      planFeedbackTitle: 'Node feedback',
+      planFeedbackHint: 'Feedback is stored separately and does not change the task node. Saving can notify the current session.',
+      planFeedbackPlaceholder: 'Write feedback on this task node…',
+      planFeedbackSave: 'Save feedback',
+      planFeedbackMute: 'Do not notify — save only',
+      planFeedbackNotifyOn: 'Will notify the current session: {title}',
+      planFeedbackNotifyOff: 'Saved without notifying a session',
+      planFeedbackSavedOnly: 'Feedback saved (not notified)',
+      planFeedbackSavedNotified: 'Feedback saved — notified {title}',
+      planFeedbackSavedNotLive: 'Feedback saved — that session is not live, so it was not notified',
+      planFeedbackSavedNotifyFailed: 'Feedback saved — notification failed: {reason}',
+      planFeedbackSaveError: 'Could not save feedback: {error}',
+      planFeedbackLoadError: 'Could not load node feedback: {error}',
+      planFeedbackStatusChanged: 'Feedback status updated',
+      planFeedbackStatusError: 'Could not update feedback: {error}',
+      planFeedbackDeleted: 'Feedback deleted',
+      planFeedbackDeleteError: 'Could not delete feedback: {error}',
+      planFeedbackConfirmDelete: 'Delete this node feedback?',
+      planFeedbackEmpty: 'No feedback on this node yet.',
+      planFeedbackNoMatch: 'No feedback matches this filter.',
+      planFeedbackComposeLabel: 'New feedback',
       planOpenInDocs: 'Open in Document review',
       planSource: 'Source: {path}',
       projectSelect: 'Project',
@@ -279,6 +318,45 @@ window.__ModuleLoader__.load({
       planChildren: '子节点',
       planToggleChildren: '展开或折叠子节点',
       planBackToTree: '任务树',
+      planEdit: '编辑节点',
+      planEditTitle: '编辑任务节点',
+      planEditHint: '只修改 state、status、cleanup、reviewed；节点正文、id、parent 不会变。保存时加锁运行 gen.py 并校验，失败会回滚。',
+      planEditState: '状态分类',
+      planEditStatus: '状态摘要',
+      planEditCleanup: '整理状态',
+      planEditReviewed: '复核日期',
+      planCleanupDone: '已整理（done）',
+      planCleanupPending: '待整理（pending）',
+      planSave: '保存并重新生成',
+      planSaving: '保存并重新生成中…',
+      planUpdated: '节点已更新并重新生成任务树：{id}',
+      planRegenerate: '重新生成',
+      planRegenerating: '重新生成中…',
+      planRegenerated: '任务树已重新生成：{files}',
+      planRegeneratedNoChange: '任务树已是最新',
+      planRegenerateError: '重新生成失败：{error}',
+      planFeedback: '反馈',
+      planFeedbackTitle: '节点反馈',
+      planFeedbackHint: '反馈保存在独立 notes 中，不修改任务节点；保存后可通知当前会话。',
+      planFeedbackPlaceholder: '写下对这个任务节点的反馈…',
+      planFeedbackSave: '保存反馈',
+      planFeedbackMute: '不通知 — 仅保存',
+      planFeedbackNotifyOn: '保存后会通知当前会话：{title}',
+      planFeedbackNotifyOff: '仅保存，不通知会话',
+      planFeedbackSavedOnly: '反馈已保存（未通知）',
+      planFeedbackSavedNotified: '反馈已保存，并已通知：{title}',
+      planFeedbackSavedNotLive: '反馈已保存；目标会话不在线，未通知',
+      planFeedbackSavedNotifyFailed: '反馈已保存；通知失败：{reason}',
+      planFeedbackSaveError: '保存反馈失败：{error}',
+      planFeedbackLoadError: '加载节点反馈失败：{error}',
+      planFeedbackStatusChanged: '反馈状态已更新',
+      planFeedbackStatusError: '更新反馈失败：{error}',
+      planFeedbackDeleted: '反馈已删除',
+      planFeedbackDeleteError: '删除反馈失败：{error}',
+      planFeedbackConfirmDelete: '删除这条节点反馈？',
+      planFeedbackEmpty: '这个节点还没有反馈。',
+      planFeedbackNoMatch: '当前筛选下没有反馈。',
+      planFeedbackComposeLabel: '新反馈',
       planOpenInDocs: '在文档 Review 打开',
       planSource: '源文件：{path}',
       projectSelect: '项目',
@@ -870,6 +948,17 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-plan-chips{display:flex;flex-wrap:wrap;gap:6px}
 .zyr-plan-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.5}
 .zyr-plan-source{margin-top:6px;color:var(--dsw-alias-label-secondary);font-size:11px;overflow-wrap:anywhere}
+.zyr-plan-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.zyr-plan-feedback{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+.zyr-plan-feedback-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+.zyr-plan-feedback-title{margin:0;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.zyr-plan-feedback-filters{display:flex;flex-wrap:wrap;gap:4px}
+.zyr-plan-feedback-list{display:flex;flex-direction:column;gap:8px}
+.zyr-plan-feedback .zyr-compose{margin:0;background:var(--dsw-alias-bg-base)}
+.zyr-plan-edit-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.zyr-plan-edit-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.zyr-plan-edit .zyr-select,.zyr-plan-edit-input{width:100%;min-width:0}
+.zyr-plan-edit-input{height:32px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
 .zyr-plan-md{margin-top:14px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .zyr-plan-md h1{font-size:22px;line-height:1.3;margin:18px 0 8px}
 .zyr-plan-md h2{font-size:18px;line-height:1.35;margin:22px 0 8px}
@@ -913,7 +1002,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-footer-note{padding-left:16px;padding-right:16px}
 }
 @media (pointer:coarse){
-  .zyr-select,.zyr-textarea{font-size:16px}
+  .zyr-select,.zyr-textarea,.zyr-plan-edit-input{font-size:16px}
   .zyr-btn-sm{height:32px;padding:0 10px}
   .zyr-tab{height:32px}
   .zyr-iconbtn{width:36px;height:36px}
@@ -1160,6 +1249,25 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [planFilter, setPlanFilter] = useState('all')
       const [planExpanded, setPlanExpanded] = useState({})
       const [planMobilePane, setPlanMobilePane] = useState('list')
+      const [planFeedback, setPlanFeedback] = useState([])
+      const [planFeedbackLoading, setPlanFeedbackLoading] = useState(false)
+      const [planFeedbackError, setPlanFeedbackError] = useState('')
+      const [planFeedbackEpoch, setPlanFeedbackEpoch] = useState(0)
+      const [planFeedbackOpen, setPlanFeedbackOpen] = useState(false)
+      const [planFeedbackFilter, setPlanFeedbackFilter] = useState('open')
+      const [planFeedbackDraft, setPlanFeedbackDraft] = useState('')
+      const [planFeedbackBusy, setPlanFeedbackBusy] = useState(false)
+      const [planFeedbackMute, setPlanFeedbackMute] = useState(false)
+      const [planFeedbackActionError, setPlanFeedbackActionError] = useState('')
+      const [busyFeedbackIds, setBusyFeedbackIds] = useState({})
+      const [planRegenerating, setPlanRegenerating] = useState(false)
+      const [planEditOpen, setPlanEditOpen] = useState(false)
+      const [planEditState, setPlanEditState] = useState('open')
+      const [planEditStatus, setPlanEditStatus] = useState('')
+      const [planEditCleanup, setPlanEditCleanup] = useState('done')
+      const [planEditReviewed, setPlanEditReviewed] = useState('')
+      const [planEditBusy, setPlanEditBusy] = useState(false)
+      const [planEditError, setPlanEditError] = useState('')
       const [addDocOpen, setAddDocOpen] = useState(false)
       const [addDocProjectId, setAddDocProjectId] = useState('')
       const [addDocSlug, setAddDocSlug] = useState('')
@@ -1361,6 +1469,13 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setPlanFilter('all')
         setPlanExpanded({})
         setPlanMobilePane('list')
+        setPlanFeedback([])
+        setPlanFeedbackOpen(false)
+        setPlanFeedbackDraft('')
+        setPlanFeedbackActionError('')
+        setPlanFeedbackFilter('open')
+        setPlanEditOpen(false)
+        setPlanEditError('')
       }, [projectId])
 
       useEffect(() => {
@@ -1415,6 +1530,29 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         })
         return () => { cancelled = true }
       }, [view, projectId, planNodeId, planEpoch])
+
+      useEffect(() => {
+        if (view !== 'plan' || !projectId || !planNodeId) {
+          setPlanFeedback([])
+          return undefined
+        }
+        let cancelled = false
+        setPlanFeedbackLoading(true)
+        setPlanFeedbackError('')
+        requestJson(
+          '/projects/' + encodeURIComponent(projectId) + '/plan/node/' + encodeURIComponent(planNodeId) + '/feedback?status=all',
+        ).then((data) => {
+          if (cancelled) return
+          setPlanFeedback(Array.isArray(data.notes) ? data.notes : [])
+          setPlanFeedbackLoading(false)
+        }).catch((error) => {
+          if (cancelled) return
+          setPlanFeedback([])
+          setPlanFeedbackError(errorMessage(error))
+          setPlanFeedbackLoading(false)
+        })
+        return () => { cancelled = true }
+      }, [view, projectId, planNodeId, planFeedbackEpoch])
 
       useEffect(() => {
         if (!addDocOpen || !addDocProjectId) return undefined
@@ -1631,13 +1769,204 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setDraft('')
         setShowNotes(false)
         setNotifyOpen(false)
+        setPlanFeedbackOpen(false)
+        setPlanFeedbackDraft('')
+        setPlanFeedbackActionError('')
+        setPlanEditOpen(false)
+        setPlanEditError('')
       }
 
       function choosePlanNode(id) {
+        setPlanMobilePane('detail')
+        setPlanFeedbackOpen(false)
+        setPlanFeedbackDraft('')
+        setPlanFeedbackActionError('')
+        setPlanEditOpen(false)
+        setPlanEditError('')
+        if (id === planNodeId) return
         setPlanNodeId(id)
         setPlanNode(null)
         setPlanNodeError('')
-        setPlanMobilePane('detail')
+      }
+
+      function openPlanEdit() {
+        const record = planNode && planNode.node ? planNode.node : null
+        if (!record) return
+        const fm = (planNode && planNode.frontmatter) || {}
+        setPlanEditState(fm.state || record.kind || 'open')
+        setPlanEditStatus(fm.status || record.status || '')
+        setPlanEditCleanup(fm.cleanup === 'pending' ? 'pending' : 'done')
+        setPlanEditReviewed(fm.reviewed || '')
+        setPlanEditError('')
+        setPlanEditOpen(true)
+      }
+
+      function closePlanEdit() {
+        if (planEditBusy) return
+        setPlanEditOpen(false)
+        setPlanEditError('')
+      }
+
+      async function savePlanEdit() {
+        if (planEditBusy || !planNodeId || !planNode || !planNode.etag) return
+        setPlanEditBusy(true)
+        setPlanEditError('')
+        try {
+          const data = await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/plan/node/' + encodeURIComponent(planNodeId),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                etag: planNode.etag,
+                state: planEditState,
+                status: planEditStatus,
+                cleanup: planEditCleanup,
+                reviewed: planEditReviewed,
+              }),
+            },
+          )
+          setPlanEditOpen(false)
+          setPlanNode((previous) => previous ? {
+            ...previous,
+            node: data.node || previous.node,
+            frontmatter: data.frontmatter || previous.frontmatter,
+            etag: data.etag || previous.etag,
+          } : previous)
+          setNotice({ kind: 'ok', text: t('planUpdated', { id: planNodeId }) })
+          setPlanEpoch((value) => value + 1)
+        } catch (error) {
+          setPlanEditError(errorMessage(error))
+          if (error && error.status === 409) setPlanEpoch((value) => value + 1)
+        } finally {
+          setPlanEditBusy(false)
+        }
+      }
+
+      async function runPlanRegenerate() {
+        if (planRegenerating || view !== 'plan') return
+        setPlanRegenerating(true)
+        try {
+          const data = await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/plan/regenerate',
+            { method: 'POST' },
+          )
+          const generated = Array.isArray(data.generated) ? data.generated : []
+          setNotice({
+            kind: 'ok',
+            text: generated.length > 0
+              ? t('planRegenerated', { files: generated.join(', ') })
+              : t('planRegeneratedNoChange'),
+          })
+          setPlanEpoch((value) => value + 1)
+          setPlanFeedbackEpoch((value) => value + 1)
+        } catch (error) {
+          setNotice({ kind: 'error', text: t('planRegenerateError', { error: errorMessage(error) }) })
+        } finally {
+          setPlanRegenerating(false)
+        }
+      }
+
+      async function submitPlanFeedback(event) {
+        if (event && typeof event.preventDefault === 'function') event.preventDefault()
+        if (planFeedbackBusy || !planNodeId) return
+        const text = planFeedbackDraft.trim()
+        if (!text) { setPlanFeedbackActionError(t('textRequired')); return }
+        setPlanFeedbackBusy(true)
+        setPlanFeedbackActionError('')
+        try {
+          const body = { text }
+          if (!planFeedbackMute && effectiveNotifySessionId) body.sessionId = effectiveNotifySessionId
+          const data = await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/plan/node/' + encodeURIComponent(planNodeId) + '/feedback',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            },
+          )
+          setPlanFeedbackDraft('')
+          setPlanFeedbackOpen(true)
+          setPlanFeedbackFilter('open')
+          setPlanFeedbackEpoch((value) => value + 1)
+          const notification = data && data.notify
+          if (!notification || !notification.attempted) {
+            setNotice({ kind: 'neutral', text: t('planFeedbackSavedOnly') })
+          } else if (notification.ok) {
+            setNotice({
+              kind: 'ok',
+              text: t('planFeedbackSavedNotified', { title: effectiveNotifyTitle || effectiveNotifySessionId || '' }),
+            })
+          } else if (notification.reason === 'session-not-live') {
+            setNotice({ kind: 'neutral', text: t('planFeedbackSavedNotLive') })
+          } else {
+            setNotice({
+              kind: 'error',
+              text: t('planFeedbackSavedNotifyFailed', { reason: notification.error || notification.reason || '?' }),
+            })
+          }
+        } catch (error) {
+          setPlanFeedbackActionError(t('planFeedbackSaveError', { error: errorMessage(error) }))
+        } finally {
+          setPlanFeedbackBusy(false)
+        }
+      }
+
+      async function updatePlanFeedbackStatus(note, status) {
+        if (!note || !note.id || busyFeedbackIds[note.id]) return
+        const nodeId = note.node || planNodeId
+        setBusyFeedbackIds((previous) => ({ ...previous, [note.id]: true }))
+        setPlanFeedbackActionError('')
+        try {
+          await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/plan/node/' + encodeURIComponent(nodeId)
+              + '/feedback/' + encodeURIComponent(note.id) + '/status',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status }),
+            },
+          )
+          setPlanFeedbackEpoch((value) => value + 1)
+          setNotice({ kind: 'ok', text: t('planFeedbackStatusChanged') })
+        } catch (error) {
+          setPlanFeedbackActionError(t('planFeedbackStatusError', { error: errorMessage(error) }))
+        } finally {
+          setBusyFeedbackIds((previous) => {
+            const next = { ...previous }
+            delete next[note.id]
+            return next
+          })
+        }
+      }
+
+      async function deletePlanFeedback(note) {
+        if (!note || !note.id || busyFeedbackIds[note.id]) return
+        if (typeof window.confirm === 'function') {
+          let confirmed = false
+          try { confirmed = window.confirm(t('planFeedbackConfirmDelete')) } catch { confirmed = false }
+          if (!confirmed) return
+        }
+        const nodeId = note.node || planNodeId
+        setBusyFeedbackIds((previous) => ({ ...previous, [note.id]: true }))
+        setPlanFeedbackActionError('')
+        try {
+          await requestJson(
+            '/projects/' + encodeURIComponent(projectId) + '/plan/node/' + encodeURIComponent(nodeId)
+              + '/feedback/' + encodeURIComponent(note.id),
+            { method: 'DELETE' },
+          )
+          setPlanFeedbackEpoch((value) => value + 1)
+          setNotice({ kind: 'ok', text: t('planFeedbackDeleted') })
+        } catch (error) {
+          setPlanFeedbackActionError(t('planFeedbackDeleteError', { error: errorMessage(error) }))
+        } finally {
+          setBusyFeedbackIds((previous) => {
+            const next = { ...previous }
+            delete next[note.id]
+            return next
+          })
+        }
       }
 
       function togglePlanNode(id) {
@@ -2474,6 +2803,99 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const planNodeRecord = planNode && planNode.node ? planNode.node : null
       const planLinks = planNodeRecord && Array.isArray(planNodeRecord.links) ? planNodeRecord.links : []
       const planChildrenIds = planNodeRecord && Array.isArray(planNodeRecord.children) ? planNodeRecord.children : []
+      const planFeedbackOpenCount = planFeedback.filter((note) => note.status === 'open').length
+      const planFeedbackShown = planFeedback
+        .filter((note) => planFeedbackFilter === 'all' || note.status === planFeedbackFilter)
+        .slice()
+        .sort((left, right) => String(right.updated_at || right.created_at || '')
+          .localeCompare(String(left.updated_at || left.created_at || '')))
+
+      const planFeedbackPanel = h('div', { className: 'zyr-plan-feedback' },
+        h('div', { className: 'zyr-plan-feedback-head' },
+          h('h3', { className: 'zyr-plan-feedback-title' }, t('planFeedbackTitle')),
+          h('div', { className: 'zyr-plan-feedback-filters', role: 'group', 'aria-label': t('planFeedbackTitle') },
+            ['open', 'resolved', 'all'].map((value) => h('button', {
+              key: value,
+              type: 'button',
+              className: 'zyr-plan-filter',
+              'data-on': planFeedbackFilter === value ? 'true' : 'false',
+              'aria-pressed': planFeedbackFilter === value ? 'true' : 'false',
+              onClick: () => setPlanFeedbackFilter(value),
+            }, value === 'open' ? t('filterOpen') : value === 'resolved' ? t('filterResolved') : t('filterAll'))),
+          ),
+        ),
+        h('div', { className: 'zyr-adddoc-small' }, t('planFeedbackHint')),
+        planFeedbackError
+          ? h('div', { className: 'zyr-error', role: 'alert' }, t('planFeedbackLoadError', { error: planFeedbackError }))
+          : null,
+        planFeedbackLoading ? h('div', { className: 'zyr-adddoc-small' }, t('loading')) : null,
+        !planFeedbackLoading && !planFeedbackError && planFeedbackShown.length === 0
+          ? h('div', { className: 'zyr-empty' },
+            planFeedback.length === 0 ? t('planFeedbackEmpty') : t('planFeedbackNoMatch'))
+          : null,
+        planFeedbackShown.length > 0
+          ? h('div', { className: 'zyr-plan-feedback-list' }, planFeedbackShown.map((note) => h('article', {
+            key: note.id,
+            className: 'zyr-note',
+            'data-resolved': note.status === 'resolved' ? 'true' : 'false',
+          },
+            h('p', { className: 'zyr-note-text' }, note.text),
+            h('div', { className: 'zyr-note-meta' },
+              h('span', { className: 'zyr-status', 'data-status': note.status === 'resolved' ? 'resolved' : 'open' },
+                note.status === 'resolved' ? t('filterResolved') : t('filterOpen')),
+              note.created_at ? h('time', { dateTime: note.created_at }, formatTime(note.created_at)) : null,
+            ),
+            h('div', { className: 'zyr-note-actions' },
+              h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-sm',
+                disabled: !!busyFeedbackIds[note.id],
+                onClick: () => updatePlanFeedbackStatus(note, note.status === 'resolved' ? 'open' : 'resolved'),
+              }, note.status === 'resolved' ? t('reopen') : t('markResolved')),
+              h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-sm zyr-btn-danger',
+                disabled: !!busyFeedbackIds[note.id],
+                onClick: () => deletePlanFeedback(note),
+              }, t('delete')),
+            ),
+          )))
+          : null,
+        h('div', { className: 'zyr-compose zyr-plan-feedback-compose' },
+          h('span', { className: 'zyr-compose-label' }, t('planFeedbackComposeLabel')),
+          h('textarea', {
+            className: 'zyr-textarea',
+            rows: 3,
+            value: planFeedbackDraft,
+            placeholder: t('planFeedbackPlaceholder'),
+            'aria-label': t('planFeedbackPlaceholder'),
+            disabled: planFeedbackBusy,
+            onChange: (event) => setPlanFeedbackDraft(event.target.value),
+          }),
+          h('div', { className: 'zyr-adddoc-small' },
+            planFeedbackMute || !effectiveNotifySessionId
+              ? t('planFeedbackNotifyOff')
+              : t('planFeedbackNotifyOn', { title: effectiveNotifyTitle || effectiveNotifySessionId })),
+          h('label', { className: 'zyr-compose-notify' },
+            h('input', {
+              type: 'checkbox',
+              checked: planFeedbackMute,
+              onChange: (event) => setPlanFeedbackMute(event.target.checked),
+            }),
+            t('planFeedbackMute')),
+          planFeedbackActionError
+            ? h('div', { className: 'zyr-error', role: 'alert' }, planFeedbackActionError)
+            : null,
+          h('div', { className: 'zyr-compose-actions' },
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-primary',
+              disabled: planFeedbackBusy || planFeedbackDraft.trim() === '',
+              onClick: submitPlanFeedback,
+            }, planFeedbackBusy ? t('saving') : t('planFeedbackSave')),
+          ),
+        ),
+      )
 
       const planDetail = !planNodeId
         ? h('div', { className: 'zyr-state zyr-plan-detail' }, t('planSelectNode'))
@@ -2496,6 +2918,32 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                     t('planSource', { path: planNodeRecord.source }))
                   : null,
               ),
+              h('div', { className: 'zyr-plan-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-sm zyr-btn-outline',
+                  disabled: !planNode || !planNode.etag,
+                  onClick: openPlanEdit,
+                }, t('planEdit')),
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-sm zyr-btn-outline',
+                  'aria-expanded': planFeedbackOpen ? 'true' : 'false',
+                  onClick: () => {
+                    setPlanFeedbackOpen((open) => !open)
+                    setPlanFeedbackActionError('')
+                  },
+                }, t('planFeedback') + (planFeedback.length > 0
+                  ? ' ' + planFeedbackOpenCount + '/' + planFeedback.length
+                  : '')),
+                h('button', {
+                  type: 'button',
+                  className: 'zyr-btn zyr-btn-sm zyr-btn-outline',
+                  disabled: planRegenerating,
+                  onClick: runPlanRegenerate,
+                }, planRegenerating ? t('planRegenerating') : t('planRegenerate')),
+              ),
+              planFeedbackOpen ? planFeedbackPanel : null,
               h('div', {
                 className: 'zyr-plan-md',
                 dangerouslySetInnerHTML: { __html: planMarkdownHtml(planNode.markdown) },
@@ -3011,6 +3459,97 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         ),
       ) : null
 
+      const planEditDialog = planEditOpen ? h('div', {
+        className: 'zyr-modal-backdrop',
+        onClick: (event) => { if (event.target === event.currentTarget) closePlanEdit() },
+      },
+        h('div', {
+          className: 'zyr-modal zyr-plan-edit',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('planEditTitle'),
+          'aria-busy': planEditBusy ? 'true' : 'false',
+        },
+          h('div', { className: 'zyr-modal-head' },
+            h('div', null,
+              h('h2', { className: 'zyr-modal-title' }, t('planEditTitle')),
+              h('p', { className: 'zyr-adddoc-hint' }, t('planEditHint')),
+              h('p', { className: 'zyr-adddoc-small' }, planNodeId),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'zyr-iconbtn',
+              'aria-label': t('close'),
+              title: t('close'),
+              disabled: planEditBusy,
+              onClick: closePlanEdit,
+            }, '×'),
+          ),
+          h('div', { className: 'zyr-modal-body' },
+            planEditError
+              ? h('div', { className: 'zyr-error', role: 'alert' }, planEditError)
+              : null,
+            h('label', { className: 'zyr-plan-edit-field' },
+              h('span', { className: 'zyr-plan-edit-label' }, t('planEditState')),
+              h('select', {
+                className: 'zyr-select',
+                value: planEditState,
+                disabled: planEditBusy,
+                onChange: (event) => setPlanEditState(event.target.value),
+              }, PLAN_KIND_ORDER.map((kind) => h('option', { key: kind, value: kind },
+                t(PLAN_KIND_KEYS[kind] || 'planKindOther')))),
+            ),
+            h('label', { className: 'zyr-plan-edit-field' },
+              h('span', { className: 'zyr-plan-edit-label' }, t('planEditStatus')),
+              h('input', {
+                type: 'text',
+                className: 'zyr-plan-edit-input',
+                value: planEditStatus,
+                maxLength: 500,
+                disabled: planEditBusy,
+                onChange: (event) => setPlanEditStatus(event.target.value),
+              }),
+            ),
+            h('label', { className: 'zyr-plan-edit-field' },
+              h('span', { className: 'zyr-plan-edit-label' }, t('planEditCleanup')),
+              h('select', {
+                className: 'zyr-select',
+                value: planEditCleanup,
+                disabled: planEditBusy,
+                onChange: (event) => setPlanEditCleanup(event.target.value),
+              },
+                h('option', { value: 'done' }, t('planCleanupDone')),
+                h('option', { value: 'pending' }, t('planCleanupPending')),
+              ),
+            ),
+            h('label', { className: 'zyr-plan-edit-field' },
+              h('span', { className: 'zyr-plan-edit-label' }, t('planEditReviewed')),
+              h('input', {
+                type: 'date',
+                className: 'zyr-plan-edit-input',
+                value: planEditReviewed,
+                disabled: planEditBusy,
+                onChange: (event) => setPlanEditReviewed(event.target.value),
+              }),
+            ),
+          ),
+          h('div', { className: 'zyr-modal-foot' },
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              disabled: planEditBusy,
+              onClick: closePlanEdit,
+            }, t('cancel')),
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-primary',
+              disabled: planEditBusy || !planEditState || planEditStatus.trim() === '' || !planEditReviewed,
+              onClick: savePlanEdit,
+            }, planEditBusy ? t('planSaving') : t('planSave')),
+          ),
+        ),
+      ) : null
+
       const serversDialog = serversOpen ? h('div', {
         className: 'zyr-modal-backdrop',
         onClick: (event) => { if (event.target === event.currentTarget) closeServers() },
@@ -3313,6 +3852,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         docPickerDialog,
         addDocDialog,
         manageDialog,
+        planEditDialog,
         serversDialog,
         notice
           ? h('div', { className: 'zyr-toast', 'data-kind': notice.kind || 'neutral', role: 'status' }, notice.text)

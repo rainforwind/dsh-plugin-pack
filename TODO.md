@@ -145,4 +145,21 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 新增 runtime skill `plan-tree`；apply 注册 8 个 tools + 2 个 skills
 - [x] 只读：只调用 `readPlanTree`/`readPlanNode`，不写 plan、不运行 gen.py；36 Node tests
 - [x] live：本会话出现两个工具与 `plan-tree` skill；zyagent query P3.4.8 命中 1/40；get 返回完整 Markdown；dsh-plugin-pack `available:false`
-- [ ] 仍不做：任务节点写回/编辑、任务节点 feedback、gen.py 触发、doc→task 反向关联
+- [x] 2026-12-27 后续：节点 feedback notes、结构化写回与显式 gen.py 触发已实现（见下）；任务正文编辑与 doc→task 反向关联仍不做
+
+## 追加：任务节点 feedback notes（2026-12-27）
+
+- [x] 独立存储 `plan/feedback/<nodeId>.json`，由 `tools/doc_review/server.py` 单写者加锁原子写；节点存在校验、text ≤8000、删除最后一条清理空文件；不进入 tree.json、不改任务状态
+- [x] Host 路由：GET project/node feedback、POST note（server notify:false + 当前会话 followup）、status、DELETE
+- [x] Agent tools：`plan_feedback_list/get/create/set_status/delete`（agent 创建不通知）；`plan-tree` skill 更新
+- [x] Client 节点详情 Feedback 面板（Open/Resolved/All、Resolve/Reopen/Delete、不通知 checkbox、通知提示、计数/toast）
+- [x] 38 Node tests + 5 Python doc_review tests；真实 HTTP/工具/headless UI（1454 与 390）验证；测试 note 清理
+
+## 追加：结构化节点写回 + 安全再生成（2026-12-27）
+
+- [x] `tools/plan-tree/write.py`：仅 state/status/cleanup/reviewed；etag 冲突 409；fcntl 锁 + 原子写；gen.py + --check；四产物快照与失败回滚；显式 regenerate
+- [x] Host GET `/plan/node` 增 frontmatter/etag；POST `/plan/node/<id>`、POST `/plan/regenerate`；工具 `plan_tree_update` / `plan_tree_regenerate`；skill 更新
+- [x] Client Edit node 弹层（四字段预填）+ Regenerate 按钮；保存 toast 与刷新；390 编辑 sheet 390×461、反馈面板 353×396、宽 390
+- [x] 真实修改 P3.4.8/P0 状态 → gen 生成 → 冲突/还原 → 数据 diff 空、`gen.py --check` 40 nodes/715 logs；4 个 writer 测试
+- [x] 修复手机点已选中节点卡 Loading（同 id 保留已加载节点）
+- [ ] 仍不做：节点正文/id/parent 编辑、自动提交 git、读取时隐式生成、live 通知（UI 用不通知路径；followup 分支有单测）

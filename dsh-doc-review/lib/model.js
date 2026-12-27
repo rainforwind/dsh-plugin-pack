@@ -125,6 +125,38 @@ export function buildFollowupText({ slug, note, repoRoot, projectId, projectLabe
   ].filter(Boolean).join('\n')
 }
 
+/**
+ * Text of the followup for a task-node feedback note created in the Task tree
+ * view. Node feedback is separate from plan/nodes Markdown and from document
+ * review notes; the agent reads it through the plan_feedback tools.
+ */
+export function buildPlanFeedbackFollowupText({ nodeId, nodeTitle, note, repoRoot, projectId, projectLabel }) {
+  const noteId = clip(note?.id, 80)
+  const text = clip(note?.text, 4000)
+  const projectName = clip(projectLabel || projectId || '', 120)
+  const projectSuffix = projectId && projectId !== projectName ? ` (${clip(projectId, 60)})` : ''
+  const repoHint = typeof repoRoot === 'string' && repoRoot.trim() !== ''
+    ? `仓库: ${repoRoot.trim()}`
+    : ''
+  const nodeLabel = [clip(nodeId, 100), clip(nodeTitle, 200)].filter(Boolean).join('｜')
+  const toolNoteId = noteId || '<feedback-id>'
+  const toolProject = projectId ? `, project: "${clip(projectId, 60)}"` : ''
+  return [
+    '[dsh-doc-review] 新的任务树节点反馈已创建（事件触发，不是轮询）',
+    projectName ? `项目: ${projectName}${projectSuffix}` : '',
+    nodeLabel ? `任务节点: ${nodeLabel}` : '',
+    noteId ? `feedback: ${noteId}` : '',
+    text ? `反馈: ${text}` : '',
+    '',
+    repoHint,
+    '请使用 DSH 的 plan_feedback / plan_tree 工具（不需要 shell）处理这条反馈：',
+    `1) plan_feedback_get(noteId: "${toolNoteId}"${toolProject}) 读取全文；`,
+    '2) 需要时用 plan_tree_get 读取节点详情，按反馈决定是否调整任务；',
+    `3) 验证后调用 plan_feedback_set_status(noteId: "${toolNoteId}", status: "resolved") 标记。`,
+    '只处理这（些）反馈，不要重读整个计划。',
+  ].filter(Boolean).join('\n')
+}
+
 /** Decode the small entity set an HTML <title> can contain. */
 function decodeEntities(text) {
   return String(text ?? '')

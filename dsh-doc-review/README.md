@@ -107,8 +107,9 @@ narrow screens.
 ## Task tree view
 
 `Documents` and `Task tree` are two internal views of this one bundle. The task
-tree view is read-only and shares only the project selector / auth shell with
-doc review — task nodes are not review documents and do not share notes JSON.
+tree shares only the project selector / auth shell with doc review — task nodes
+are not review documents and their feedback notes are stored separately from
+`docs/reviews`.
 
 - `GET /projects/<pid>/plan/tree` reads `<repoRoot>/docs/plan-tree/tree.json`
   and returns `{nodes, roots, order, logCount}`; a project without a tree gets
@@ -116,10 +117,15 @@ doc review — task nodes are not review documents and do not share notes JSON.
 - `GET /projects/<pid>/plan/node/<nodeId>` looks the node up in `tree.json` and
   reads its `source` (`plan/nodes/<id>.md`) only after checking that the
   resolved path stays inside `repoRoot`. An escaping source is rejected with
-  `400 invalid-plan-node-path`.
+  `400 invalid-plan-node-path`. The response also carries the parsed
+  frontmatter and an `etag` (SHA-256 prefix of the node file).
 - Client: search over id/title/status/summary, kind filters, collapsible tree
   (roots expanded initially), node detail with Markdown, status/kind chips,
-  source path, evidence links and child-node links.
+  source path, evidence links and child-node links. The node detail has
+  **Edit node** (only state/status/cleanup/reviewed), **Feedback** (notes kept
+  under `plan/feedback/<nodeId>.json`, written only by the standalone review
+  server) and **Regenerate** (explicit gen.py refresh). Saving feedback can
+  notify the current session; the compose checkbox saves without notification.
 - At container width ≤700px the task tree is a master–detail flow instead of
   stacking both panes: the list view shows the compact toolbar plus the full
   tree; tapping a node switches to the detail view, which hides the toolbar and
@@ -129,9 +135,18 @@ doc review — task nodes are not review documents and do not share notes JSON.
 - A task-tree link to `docs/architecture/review/<slug>-review.html` becomes an
   `Open in Document review` action that switches to the Documents view and
   opens that slug if it belongs to the current project.
+- Structured writes (`POST /projects/<pid>/plan/node/<nodeId>`) require the
+  project's `tools/plan-tree/write.py` and `gen.py` (zyagent has both; a
+  project without them answers `409 plan-write-unavailable`). Only
+  `state`/`status`/`cleanup`/`reviewed` are allowed; the caller must pass the
+  node's current `etag`, the writer holds a filesystem lock, edits front matter
+  atomically, runs `gen.py` and `gen.py --check`, and restores the node plus all
+  generated outputs if anything fails. The body, `id` and `parent` are never
+  edited, and nothing is committed to git. `POST .../plan/regenerate` is the
+  explicit refresh action for stale generated views.
 - Source of truth stays `plan/nodes/*.md` + generated
-  `docs/plan-tree/tree.json`; the plugin never runs `gen.py` and never writes
-  task files. Task-node feedback/notes are not part of this first view.
+  `docs/plan-tree/tree.json`; feedback notes are separate files under
+  `plan/feedback/` and are not part of the generated tree.
 
 ## Authenticated routes
 
@@ -165,7 +180,14 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 | DELETE | `/projects/<pid>/docs/<slug>/notes/<id>` | delete a note |
 | GET | `/projects/<pid>/inbox?status=open` | that project's notes for agents/UI |
 | GET | `/projects/<pid>/plan/tree` | task-tree JSON + `logCount`, or `{available:false}` when missing |
-| GET | `/projects/<pid>/plan/node/<nodeId>` | node metadata + its `plan/nodes/<id>.md` markdown (path checked) |
+| GET | `/projects/<pid>/plan/node/<nodeId>` | node metadata, parsed `frontmatter`, `etag`, and its `plan/nodes/<id>.md` markdown (path checked) |
+| POST | `/projects/<pid>/plan/node/<nodeId>` | guarded structured write `{etag, state?, status?, cleanup?, reviewed?}`; runs `gen.py` + `--check`, returns fresh node/frontmatter/etag plus `changed` / `generated`; 409 on etag conflict |
+| POST | `/projects/<pid>/plan/regenerate` | explicit guarded `gen.py` refresh; returns changed generated paths; no source edits |
+| GET | `/projects/<pid>/plan/feedback?status=open` | all task-node feedback notes for the project (`status` open/resolved/all) |
+| GET | `/projects/<pid>/plan/node/<nodeId>/feedback?status=all` | one node's feedback notes |
+| POST | `/projects/<pid>/plan/node/<nodeId>/feedback` | `{text, sessionId?}`: saves a feedback note via the review server (`notify:false`), then notifies that DSH session and returns `notify` |
+| POST | `/projects/<pid>/plan/node/<nodeId>/feedback/<noteId>/status` | `{status:'open'|'resolved'}` for a feedback note (does not change task state) |
+| DELETE | `/projects/<pid>/plan/node/<nodeId>/feedback/<noteId>` | delete a feedback note |
 
 The old `/docs...` and `/inbox` routes remain as aliases for the first project
 (the legacy single-project config called it `zyagent`). An unknown project id
@@ -186,7 +208,7 @@ instructs an agent to use).
 
 ## Agent surface
 
-Enabling this bundle registers eight Host tools in every agent's tool list and
+Enabling this bundle registers fifteen Host tools in every agent's tool list and
 two runtime skills in every session's skill catalog. A session therefore learns
 the capabilities and their tool names without a shell, CLI, environment
 variable or per-session setup.
@@ -200,22 +222,35 @@ variable or per-session setup.
 | `doc_review_set_status` | mark a note `resolved` or reopen it as `open` after handling it |
 | `doc_review_delete` | permanently delete a note (use when asked to withdraw/remove it) |
 | `plan_tree_list` | read-only list of a project's task nodes: id, parent, title, kind, status, clipped summary, children and source; optional `project`, `kind`, `query` |
-| `plan_tree_get` | read-only node metadata and full Markdown by `nodeId`, with optional `project` |
+| `plan_tree_get` | read-only node metadata, frontmatter, `etag` and full Markdown by `nodeId`, with optional `project` |
+| `plan_feedback_list` | list node feedback notes (default `status: open`); optional `project`, `nodeId`, `status`; text preview is clipped to 600 chars |
+| `plan_feedback_get` | full feedback note by `noteId`, with optional `project` / `nodeId` |
+| `plan_feedback_create` | create an open feedback note from `nodeId` + `text`; does not change task status and does not notify a session |
+| `plan_feedback_set_status` | mark feedback `resolved` or reopen it; does not change task state |
+| `plan_feedback_delete` | permanently delete a feedback note |
+| `plan_tree_update` | guarded change of only `state`/`status`/`cleanup`/`reviewed`; requires `nodeId` + current `etag`; runs `gen.py` under a lock with rollback |
+| `plan_tree_regenerate` | explicit guarded `gen.py` refresh after manual plan edits; returns changed generated paths |
 
 The `doc-review` skill supplies the workflow: list → get → change the source
 document → verify → set status (and read_document → create for leaving feedback,
 delete only when asked). Tool results truncate list excerpts on purpose and say
 when to call `doc_review_get`.
 
-The `plan-tree` skill covers the task tree the same way: `plan_tree_list` first
-(optionally filtered by `kind` or `query`), then `plan_tree_get` for the full
-Markdown. Both read the same generated `docs/plan-tree/tree.json` and
-`plan/nodes/*.md` as the Task tree routes/UI. `project` is optional and defaults
-to the first configured project (`zyagent`); pass it to read another project.
-A project without a tree returns `available:false` from the list and
-`plan-tree-missing` from get. These tools are strictly read-only: they do not
-write plan files, change node status, or run `gen.py`; task-node status is
-unrelated to doc-review note status.
+The `plan-tree` skill covers the task tree, its feedback notes and guarded
+updates: `plan_tree_list` first (optionally filtered by `kind` or `query`), then
+`plan_tree_get` for the full Markdown and `etag`. Feedback notes use
+`plan_feedback_*` and are stored separately under `plan/feedback/<nodeId>.json`
+by the standalone review server — they never change plan Markdown or task
+status. `plan_tree_update` accepts only state/status/cleanup/reviewed, requires
+the etag from `plan_tree_get`, and runs the guarded writer (`write.py` + lock +
+atomic node write + gen.py + `--check` + rollback); it never edits the node
+body, id or parent and never commits git. `plan_tree_regenerate` explicitly
+refreshes generated views after manual plan edits. `project` is optional and
+defaults to the first configured project (`zyagent`). A project without a tree
+returns `available:false` from the list and `plan-tree-missing` from get;
+projects without `tools/plan-tree/write.py`/`gen.py` cannot be edited from the
+plugin (`plan-write-unavailable`). Task-node status is unrelated to doc-review
+note or feedback status.
 
 The doc-review tools use this bundle's existing `projects` config and
 review-server proxy (the same single-writer path as the UI); they never read or write
@@ -438,11 +473,19 @@ project whose server is down only shows its own error card in the Review Center.
   order and summary clipping, kind/query filters, unknown project/invalid
   kind, missing tree (`available:false` / `plan-tree-missing`), full node
   Markdown, unknown node, escaping source path, and an unchanged tree file
-  after read-only calls. The Host entry exports the `webServer` / `tools` /
-  `skills` service dependencies. Total: 36 tests.
+  after read-only calls. Plan feedback/write coverage: feedback route create
+  notifies with a plan followup, list/get/create/set_status/delete tools and
+  route; write route requires etag and rejects unknown fields, maps conflict
+  `currentEtag`, and reports regeneration. The Host entry exports the
+  `webServer` / `tools` / `skills` service dependencies. Total: 38 tests.
 - `python3 -m unittest discover -s tools/doc_review -p "test_server.py"` in
-  zyagent — 3 tests for server-side `rename_document` notes migration,
-  replace-preserving notes, slug conflict and delete removing notes.
+  zyagent — 5 tests for server-side `rename_document` notes migration,
+  replace-preserving notes, slug conflict and delete removing notes, plus plan
+  feedback add/status/delete/inbox and validation.
+- `cd tools/plan-tree && python3 -B -m unittest test_write` in zyagent — 4
+  tests for the guarded writer: whitelisted fields + regeneration, etag
+  conflict and invalid patch/no-op, generation failure rollback, and explicit
+  regenerate.
 - The tests are self-contained: `test/fixtures/` holds a snapshot of the
   reviewed HTML and the now-disabled legacy notify handler used by the
   claim-suppression test, so no sibling checkout is needed to run them.
@@ -493,6 +536,30 @@ project whose server is down only shows its own error card in the Review Center.
   `plan_tree_list({project:'dsh-plugin-pack'})` returned
   `available:false` (no docs/plan-tree/tree.json). No plan file was written and
   `gen.py` was not run.
+- Live plan feedback (2026-12-27): authenticated Host routes created a feedback
+  note on `P3.4.8`, listed it, resolved it and deleted it;
+  `plan_feedback_create/list/get/set_status/delete` also ran in-session, with
+  agent-created feedback reporting "No session notification was sent." Test
+  notes and the temporary `plan/feedback/` directory were removed afterward.
+- Live guarded plan write (2026-12-27): `GET /plan/node/P3.4.8` returned
+  frontmatter + etag; `plan_tree_update` (tool and `POST /plan/node` route)
+  changed the status, regenerated `plan/index.md`, `docs/plan-tree/tree.json`
+  and `WORK-PLAN.md`, rejected a stale etag with `currentEtag`, and restored the
+  original status using the new etag; `plan_tree_regenerate` reported
+  `already up to date`. The plan data ended with an empty diff and
+  `gen.py --check` passed (40 nodes, 713 log entries).
+- Headless Chrome UI pass (2026-12-27, desktop 1454 and 390×844 through the LAN
+  proxy; macOS was locked so CUA was not used): Task tree node detail exposes
+  Edit node / Feedback / Regenerate. Feedback panel saved with "Do not notify"
+  → toast `Feedback saved (not notified)`, button `Feedback 1/1`, note listed
+  and resolved → filter empty. Edit node modal prefilled state/status/cleanup/
+  reviewed, saved a temporary P0 status → toast
+  `Node updated and task tree regenerated: P0` and closed; Regenerate showed
+  `Task tree is already up to date` after the tool restored the node. At
+  390×844 `innerWidth = clientWidth = scrollWidth = 390`; detail 641px, the
+  feedback panel 353×396, and the edit bottom sheet 390×461 with fields and
+  buttons inside the viewport. Found and fixed a mobile bug where tapping the
+  already-selected first node kept `Loading node…`.
 - Live Add document (desktop 1454 and phone-width 390×844 through the Tailscale
   proxy `100.64.0.1:3082`): the dialog is a full-width bottom sheet (390×658),
   file input + File.text() auto-fills HTML and slug, preflight shows title/text

@@ -17,11 +17,13 @@ import path from 'node:path'
 
 import {
   buildFollowupText,
+  buildPlanFeedbackFollowupText,
   claimLegacyNotify,
   createFollowupMessage,
   prepareDocument,
 } from './model.js'
 import { readPlanNode, readPlanTree } from './plan.js'
+import { PLAN_EDIT_FIELDS, runPlanWriter, sanitizePlanPatch } from './plan-write.js'
 import { createDocReviewTools, DOC_REVIEW_SKILL } from './note-tools.js'
 import { createPlanTools, PLAN_TREE_SKILL } from './plan-tools.js'
 import { articleText } from './document-text.js'
@@ -357,7 +359,10 @@ async function notifySession(ctx, sessionId, input) {
     return { attempted: true, ok: false, sessionId, reason: 'followup-unavailable' }
   }
   try {
-    await agent.followup(createFollowupMessage(buildFollowupText(input)))
+    const text = input && input.nodeId
+      ? buildPlanFeedbackFollowupText(input)
+      : buildFollowupText(input)
+    await agent.followup(createFollowupMessage(text))
     return { attempted: true, ok: true, queued: true, sessionId }
   } catch (error) {
     return {
@@ -454,11 +459,13 @@ async function summarizeProject(project) {
 
 function sendPlanError(response, error) {
   if (error && (error.code || error.httpStatus)) {
-    sendJson(response, error.httpStatus || 502, {
+    const payload = {
       ok: false,
       error: error.code || 'plan-error',
       detail: String(error.message || error),
-    })
+    }
+    if (typeof error.currentEtag === 'string') payload.currentEtag = error.currentEtag
+    sendJson(response, error.httpStatus || 502, payload)
     return
   }
   sendJson(response, 502, { ok: false, error: 'plan-error', detail: String((error && error.message) || error) })
@@ -472,10 +479,79 @@ function sendServerError(response, error) {
   })
 }
 
-async function routePlan(response, project, parts, method) {
-  if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+const PLAN_FEEDBACK_STATUSES = ['open', 'resolved', 'all']
+
+function planFeedbackStatus(url, fallback) {
+  const status = url.searchParams.get('status') || fallback
+  if (!PLAN_FEEDBACK_STATUSES.includes(status)) {
+    throw Object.assign(new Error('status must be open, resolved or all'), {
+      code: 'invalid-status',
+      httpStatus: 400,
+    })
+  }
+  return status
+}
+
+async function createPlanFeedback(ctx, response, project, nodeId, request) {
+  let body
+  try { body = await readJsonBody(request) } catch (error) {
+    sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+    return
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(response, 400, { ok: false, error: 'invalid-json-body' })
+    return
+  }
+  if (typeof body.text !== 'string' || body.text.trim() === '') {
+    sendJson(response, 400, { ok: false, error: 'text-required' })
+    return
+  }
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+  let upstream
+  try {
+    upstream = await fetchReview(
+      project.reviewServerUrl,
+      '/api/plan-feedback/' + encodeURIComponent(nodeId) + '/notes',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: body.text, notify: false }),
+      },
+    )
+  } catch (error) {
+    upstreamUnreachable(response, error)
+    return
+  }
+  if (upstream.data === undefined) { upstreamInvalid(response, upstream); return }
+  if (upstream.status < 200 || upstream.status >= 300 || !upstream.data.ok) {
+    sendJson(response, upstream.status, upstream.data)
+    return
+  }
+  let nodeTitle = ''
+  try {
+    const current = await readPlanNode(project.repoRoot, nodeId)
+    nodeTitle = (current.node && current.node.title) || ''
+  } catch {
+    // The title only enriches the followup; the saved feedback is authoritative.
+  }
+  const notification = sessionId
+    ? await notifySession(ctx, sessionId, {
+      nodeId,
+      nodeTitle,
+      note: upstream.data.note,
+      repoRoot: project.repoRoot,
+      projectId: project.id,
+      projectLabel: project.label,
+    })
+    : { attempted: false, ok: false, reason: 'no-session-context' }
+  sendJson(response, 201, { ...upstream.data, notify: notification })
+}
+
+async function routePlan(ctx, project, parts, method, url, request, response) {
+  if (!parts.length) { sendJson(response, 404, { ok: false, error: 'not-found' }); return }
 
   if (parts.length === 1 && parts[0] === 'tree') {
+    if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     try {
       const tree = await readPlanTree(project.repoRoot)
       if (!tree) {
@@ -489,13 +565,154 @@ async function routePlan(response, project, parts, method) {
     return
   }
 
-  if (parts.length === 2 && parts[0] === 'node') {
+  if (parts.length === 1 && parts[0] === 'regenerate') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     try {
-      const data = await readPlanNode(project.repoRoot, parts[1])
-      sendJson(response, 200, { ok: true, available: true, ...data })
+      const result = await runPlanWriter(project, { action: 'regenerate' })
+      sendJson(response, 200, {
+        ok: true,
+        action: 'regenerate',
+        generated: Array.isArray(result.generated) ? result.generated : [],
+      })
     } catch (error) {
       sendPlanError(response, error)
     }
+    return
+  }
+
+  if (parts.length === 1 && parts[0] === 'feedback') {
+    if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let status
+    try { status = planFeedbackStatus(url, 'open') } catch (error) {
+      sendPlanError(response, error)
+      return
+    }
+    await proxyGet(response, project.reviewServerUrl, '/api/plan-feedback?status=' + encodeURIComponent(status))
+    return
+  }
+
+  if (parts[0] !== 'node' || parts.length < 2) {
+    sendJson(response, 404, { ok: false, error: 'not-found' })
+    return
+  }
+
+  const nodeId = parts[1]
+  if (parts.length === 2) {
+    if (method === 'GET') {
+      try {
+        const data = await readPlanNode(project.repoRoot, nodeId)
+        sendJson(response, 200, { ok: true, available: true, ...data })
+      } catch (error) {
+        sendPlanError(response, error)
+      }
+      return
+    }
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(response, 400, { ok: false, error: 'invalid-json-body' })
+      return
+    }
+    try {
+      for (const key of Object.keys(body)) {
+        if (key !== 'etag' && !PLAN_EDIT_FIELDS.includes(key)) {
+          throw Object.assign(new Error('unexpected field: ' + key), {
+            code: 'invalid-plan-patch',
+            httpStatus: 400,
+          })
+        }
+      }
+      const etag = typeof body.etag === 'string' ? body.etag.trim() : ''
+      if (etag === '') {
+        throw Object.assign(new Error('etag is required; read the node before updating'), {
+          code: 'plan-etag-required',
+          httpStatus: 400,
+        })
+      }
+      const patchInput = {}
+      for (const key of PLAN_EDIT_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(body, key)) patchInput[key] = body[key]
+      }
+      const patch = sanitizePlanPatch(patchInput)
+      const result = await runPlanWriter(project, { action: 'update', nodeId, etag, patch })
+      const fresh = await readPlanNode(project.repoRoot, nodeId)
+      sendJson(response, 200, {
+        ok: true,
+        action: 'update',
+        node: fresh.node,
+        frontmatter: fresh.frontmatter,
+        etag: fresh.etag,
+        changed: result.changed || {},
+        generated: Array.isArray(result.generated) ? result.generated : [],
+      })
+    } catch (error) {
+      sendPlanError(response, error)
+    }
+    return
+  }
+
+  if (parts[2] !== 'feedback') { sendJson(response, 404, { ok: false, error: 'not-found' }); return }
+
+  if (parts.length === 3) {
+    if (method === 'GET') {
+      let status
+      try { status = planFeedbackStatus(url, 'all') } catch (error) {
+        sendPlanError(response, error)
+        return
+      }
+      await proxyGet(
+        response,
+        project.reviewServerUrl,
+        '/api/plan-feedback/' + encodeURIComponent(nodeId) + '?status=' + encodeURIComponent(status),
+      )
+      return
+    }
+    if (method === 'POST') {
+      await createPlanFeedback(ctx, response, project, nodeId, request)
+      return
+    }
+    sendJson(response, 405, { ok: false, error: 'method-not-allowed' })
+    return
+  }
+
+  const noteId = parts[3]
+  if (parts.length === 4) {
+    if (method !== 'DELETE') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    try {
+      const upstream = await fetchReview(
+        project.reviewServerUrl,
+        '/api/plan-feedback/' + encodeURIComponent(nodeId) + '/notes/' + encodeURIComponent(noteId),
+        { method: 'DELETE' },
+      )
+      if (upstream.data === undefined) { upstreamInvalid(response, upstream); return }
+      sendJson(response, upstream.status, upstream.data)
+    } catch (error) {
+      upstreamUnreachable(response, error)
+    }
+    return
+  }
+
+  if (parts.length === 5 && parts[4] === 'status') {
+    if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    let body
+    try { body = await readJsonBody(request) } catch (error) {
+      sendJson(response, error.httpStatus || 400, { ok: false, error: error.message })
+      return
+    }
+    await proxyWrite(
+      response,
+      project.reviewServerUrl,
+      '/api/plan-feedback/' + encodeURIComponent(nodeId) + '/notes/' + encodeURIComponent(noteId) + '/status',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: body && body.status }),
+      },
+    )
     return
   }
 
@@ -582,7 +799,7 @@ async function route(ctx, options, request, response) {
       return
     }
     if (tail[0] === 'plan') {
-      await routePlan(response, project, tail.slice(1), method)
+      await routePlan(ctx, project, tail.slice(1), method, url, request, response)
       return
     }
     if (tail[0] !== 'docs') { sendJson(response, 404, { ok: false, error: 'not-found' }); return }
@@ -878,7 +1095,7 @@ export function apply(ctx, config = {}) {
   if (tools && typeof tools.register === 'function') {
     for (const tool of [
       ...createDocReviewTools({ projects, fetchReview, standaloneUrl, prepareDocument }),
-      ...createPlanTools({ projects }),
+      ...createPlanTools({ projects, fetchReview, runPlanWriter }),
     ]) {
       ctx.effect(() => tools.register(tool), 'dsh-doc-review: tool ' + tool.name)
     }
