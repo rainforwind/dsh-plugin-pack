@@ -75,6 +75,7 @@ window.__ModuleLoader__.load({
       planLinks: 'Evidence links',
       planChildren: 'Child nodes',
       planToggleChildren: 'Expand or collapse child nodes',
+      planBackToTree: 'Task tree',
       planOpenInDocs: 'Open in Document review',
       planSource: 'Source: {path}',
       projectSelect: 'Project',
@@ -277,6 +278,7 @@ window.__ModuleLoader__.load({
       planLinks: '证据链接',
       planChildren: '子节点',
       planToggleChildren: '展开或折叠子节点',
+      planBackToTree: '任务树',
       planOpenInDocs: '在文档 Review 打开',
       planSource: '源文件：{path}',
       projectSelect: '项目',
@@ -860,6 +862,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-plan-tree-item[data-active="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-brand-primary);font-weight:600}
 .zyr-plan-tree-id{flex:none;color:var(--dsw-alias-brand-primary);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}
 .zyr-plan-tree-title{min-width:0;overflow-wrap:anywhere}
+.zyr-plan-back{display:none}
 .zyr-plan-detail{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:18px 24px 60px}
 .zyr-plan-detail-head{min-width:0}
 .zyr-plan-node-id{color:var(--dsw-alias-brand-primary);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -996,6 +999,17 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-viewtabs{margin-top:0}
   .zyr-serverbtn{height:28px;padding:0 8px;margin-left:0}
   .zyr-controls{gap:6px 8px}
+  .zyr-plan-back{align-items:center;flex:none;height:40px;padding:0 16px;border:0;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;font-weight:600;text-align:left;cursor:pointer}
+  .zyr-plan[data-mobile-pane="detail"] .zyr-plan-back{display:inline-flex}
+  .zyr-plan[data-mobile-pane="detail"] .zyr-plan-toolbar,.zyr-plan[data-mobile-pane="detail"] .zyr-plan-tree{display:none}
+  .zyr-plan[data-mobile-pane="list"] .zyr-plan-detail{display:none}
+  .zyr-plan-toolbar{padding:8px 16px;gap:6px 8px}
+  .zyr-plan-search{order:1;flex:1 1 auto;min-width:120px;max-width:none}
+  .zyr-plan-meta{order:2;flex:none}
+  .zyr-plan-filters{order:3;flex:1 1 100%;flex-wrap:nowrap;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  .zyr-plan-filters::-webkit-scrollbar{display:none}
+  .zyr-plan-filters .zyr-plan-filter{flex:none;white-space:nowrap}
+  .zyr-plan-tree{flex:1 1 auto;max-height:none;border-bottom:0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 }
 `
 
@@ -1145,6 +1159,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [planQuery, setPlanQuery] = useState('')
       const [planFilter, setPlanFilter] = useState('all')
       const [planExpanded, setPlanExpanded] = useState({})
+      const [planMobilePane, setPlanMobilePane] = useState('list')
       const [addDocOpen, setAddDocOpen] = useState(false)
       const [addDocProjectId, setAddDocProjectId] = useState('')
       const [addDocSlug, setAddDocSlug] = useState('')
@@ -1345,6 +1360,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setPlanQuery('')
         setPlanFilter('all')
         setPlanExpanded({})
+        setPlanMobilePane('list')
       }, [projectId])
 
       useEffect(() => {
@@ -1608,6 +1624,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         if (next === view) return
         clearTimeout(captureTimer.current)
         setView(next)
+        if (next === 'plan') setPlanMobilePane('list')
         setSelection(null)
         setCompose(null)
         setComposeError('')
@@ -1620,6 +1637,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setPlanNodeId(id)
         setPlanNode(null)
         setPlanNodeError('')
+        setPlanMobilePane('detail')
       }
 
       function togglePlanNode(id) {
@@ -2549,7 +2567,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
             ? retryBox(t, t('planFailed', { error: planError }), refreshAll)
             : planPhase === 'empty'
               ? h('div', { className: 'zyr-state' }, t('planEmpty'))
-              : h('div', { className: 'zyr-plan' },
+              : h('div', { className: 'zyr-plan', 'data-mobile-pane': planMobilePane },
                 h('div', { className: 'zyr-plan-toolbar' },
                   h('input', {
                     type: 'search',
@@ -2585,6 +2603,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                       : null,
                     planTreeRows,
                   ),
+                  h('button', {
+                    type: 'button',
+                    className: 'zyr-plan-back',
+                    onClick: () => setPlanMobilePane('list'),
+                  }, '← ' + t('planBackToTree')),
                   planDetail,
                 ),
               )
@@ -3126,7 +3149,10 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   className: 'zyr-viewtab',
                   'data-on': view === 'plan' ? 'true' : 'false',
                   'aria-pressed': view === 'plan' ? 'true' : 'false',
-                  onClick: () => switchView('plan'),
+                  onClick: () => {
+                    if (view === 'plan') setPlanMobilePane('list')
+                    else switchView('plan')
+                  },
                 }, t('viewPlan')),
               ),
               h('button', {

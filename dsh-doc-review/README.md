@@ -120,6 +120,12 @@ doc review — task nodes are not review documents and do not share notes JSON.
 - Client: search over id/title/status/summary, kind filters, collapsible tree
   (roots expanded initially), node detail with Markdown, status/kind chips,
   source path, evidence links and child-node links.
+- At container width ≤700px the task tree is a master–detail flow instead of
+  stacking both panes: the list view shows the compact toolbar plus the full
+  tree; tapping a node switches to the detail view, which hides the toolbar and
+  tree and fills the panel except for a 40px `← Task tree` back bar. The active
+  Task tree view tab also returns to the list. On wider screens both panes stay
+  visible as before.
 - A task-tree link to `docs/architecture/review/<slug>-review.html` becomes an
   `Open in Document review` action that switches to the Documents view and
   opens that slug if it belongs to the current project.
@@ -367,6 +373,10 @@ the document's own 236px table of contents next to usable prose): a two-column
 reader + notes panel on wide screens, and a bottom-sheet notes list with a
 floating `批注 N` button on narrow screens. All chrome uses DSH theme tokens and the sidebar label and
 page strings are registered through the Client locale service (`zh` / `en`).
+For the task tree, the ≤700px query makes the toolbar filters a single
+horizontally scrollable row (search + node/log counts share the first row) and
+switches the tree/detail panes as described above, so the node Markdown gets
+the full body height instead of sharing it with a 38vh tree.
 
 ## Config
 
@@ -440,7 +450,14 @@ project whose server is down only shows its own error card in the Review Center.
   (ancestors forced open), Done kind filter, and the P3.4.7 link
   `Open in Document review` → ui-data-foundation all work. dsh-plugin-pack
   shows the task-tree empty state. At 390×844 the task-tree JS view reports
-  `innerWidth = clientWidth = scrollWidth = 390` and stacks tree/detail.
+  `innerWidth = clientWidth = scrollWidth = 390`. In list mode the header is
+  83px, the toolbar 81px (search + 40 nodes / 711 log entries on row 1, the
+  filter chips scrolling horizontally on row 2) and the tree gets the remaining
+  632px; the detail pane is `display:none`. Tapping `P0 WASM-based agent 软件`
+  hides the toolbar and tree (`0×0`), shows a 40px `← 任务树` bar and gives the
+  detail pane 673px (y=171→844); `← 任务树` and the active `任务树` tab both
+  return to the list. On the desktop DSH window (panel 999px) the search field,
+  tree rows and node heading all remain visible and the back bar is absent.
 - Live agent surface: after a plugin reload the session tool list contained
   `doc_review_list/get/read_document/create/set_status/delete` and the skill
   catalog listed `doc-review`; loading the skill returned its instructions.

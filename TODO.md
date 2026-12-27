@@ -129,3 +129,11 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] Client 页头「服务 n/m」状态点 + 服务器弹层（URL/PID/状态/启停）；390 下按钮与 tabs 同行，header 仍 159px
 - [x] 34 Node tests；桌面 + 390 实测；两个服务器已由插件启动（PID 32389/32200，12627 4 docs、12628 todo）
 - [ ] 完整重启 DSH 后确认 detached server 继续运行
+
+## 追加：任务树手机端主从布局（2026-12-27）
+
+- [x] ≤700px：列表模式（搜索+计数、横向滚动筛选、树占满）与详情模式（隐藏工具条/树，40px「← 任务树」返回条，详情占满）
+- [x] 点节点自动进入详情；返回条、已激活「任务树」tab、切视图/项目都会回列表
+- [x] 390×844 实测：list header 83/toolbar 81/tree 632；detail 673px（y171→844）；`innerWidth=clientWidth=scrollWidth=390`
+- [x] 桌面面板 999px 回归：搜索、树、详情同时显示，无返回条；34 Node + 3 Python tests
+- [ ] 手机横屏（>700px 宽）仍为原堆叠布局，如需可再开短屏断点
