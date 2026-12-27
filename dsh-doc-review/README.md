@@ -199,6 +199,15 @@ native `<select>`: on narrow screens it opens an in-page sheet listing each
 document's title, slug, open/total note counts and a “Current” marker. This
 avoids Android Chrome's huge native option list for long Chinese titles.
 
+**Compact mobile header.** At container width ≤700px the header hides the
+kicker and subtitle, puts the 17px title and the Documents/Task tree tabs on
+one line, and reduces header/control gaps. The Refresh button sits next to the
+Document picker row (it moved in the DOM for every viewport); docs controls
+fit in three rows instead of four. Measured 390×844: header 159px (top 48,
+bottom 207), document body 637px, `innerWidth=clientWidth=scrollWidth=390`.
+All project/document/notify/add/manage controls remain visible. Desktop layout
+is unchanged.
+
 **Do not notify from compose.** While composing a note, a visible
 `Do not notify — save only` checkbox sits above Save. It toggles the same
 per-project Notify state as the header (`NOTIFY_NONE`); its checked state

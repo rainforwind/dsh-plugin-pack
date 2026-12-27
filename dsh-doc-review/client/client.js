@@ -933,6 +933,16 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-adddoc-file::file-selector-button{height:40px}
   .zyr-docbutton{font-size:16px}
 }
+@container (max-width:700px){
+  .zyr-header{gap:6px;padding-top:10px;padding-bottom:8px}
+  html[data-platform] .zyr-header{padding-top:10px}
+  .zyr-headline{gap:4px 10px;align-items:center}
+  .zyr-heading{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+  .zyr-kicker,.zyr-subtitle{display:none}
+  .zyr-title{margin:0;font-size:17px;line-height:24px}
+  .zyr-viewtabs{margin-top:0}
+  .zyr-controls{gap:6px 8px}
+}
 `
 
     // ── small components ────────────────────────────────────────────────────
@@ -2905,6 +2915,12 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   h('span', { className: 'zyr-notify-chevron', 'aria-hidden': true }, '▾'),
                 ),
               ),
+              h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-outline',
+                disabled: docsLoading,
+                onClick: refreshAll,
+              }, t('refresh')),
               h('div', { className: 'zyr-field zyr-notify-field', ref: notifyRef },
                 h('span', { className: 'zyr-field-label' }, t('notifyLabel')),
                 h('button', {
@@ -2995,12 +3011,6 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 disabled: !slug || docsLoading,
                 onClick: openManageDocument,
               }, t('manageDocument')) : null,
-              h('button', {
-                type: 'button',
-                className: 'zyr-btn zyr-btn-outline',
-                disabled: docsLoading,
-                onClick: refreshAll,
-              }, t('refresh')),
             ),
           ),
         ),

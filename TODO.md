@@ -108,3 +108,9 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] compose 可见「不通知 — 仅保存」checkbox（与 Notify 状态一致）
 - [x] 31 Node tests；390×844/Tailscale 复测；临时文件清理回 4 docs
 - [ ] 用户手机再做一次修复后真机确认（软键盘/触摸/safe area）
+
+## 追加：手机紧凑页头（2026-12-27）
+
+- [x] ≤700px 隐藏 kicker/subtitle；title + 文档/任务树 tabs 同行；gap/padding 压缩
+- [x] Refresh 移到 Document 同行（390 三行控件；桌面顺序也更合理）
+- [x] 390×844 实测 header 159px / body 637px / sw=390；桌面不变
