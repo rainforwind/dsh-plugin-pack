@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
     const LS_SLUGS = 'zyagent.docReview.slugsByProject'
     const LS_NOTIFY_TARGETS = 'zyagent.docReview.notifyByProject'
     const LS_VIEW = 'zyagent.docReview.view'
+    const LS_PLAN_KIND_COLORS = 'zyagent.docReview.planKindColors'
     const NOTIFY_NONE = '__none__'
     const NOTIFY_PAGE_SIZE = 6
     const PLAN_KIND_ORDER = ['done', 'active', 'confirmed', 'partial', 'open', 'paused', 'other']
@@ -41,6 +42,17 @@ window.__ModuleLoader__.load({
       paused: 'planKindPaused',
       other: 'planKindOther',
     }
+    // Default state colors follow plan/README.md: green=done, blue=active,
+    // cyan=confirmed, purple=partial, amber=open, gray=paused, orange=other.
+    const DEFAULT_PLAN_KIND_COLORS = Object.freeze({
+      done: '#22c55e',
+      active: '#3b82f6',
+      confirmed: '#06b6d4',
+      partial: '#a855f7',
+      open: '#f59e0b',
+      paused: '#9ca3af',
+      other: '#f97316',
+    })
     const DOC_SCOPE = 'zyr-doc-scope'
     const POLL_MS = 4000
 
@@ -70,6 +82,11 @@ window.__ModuleLoader__.load({
       planKindOpen: 'Open',
       planKindPaused: 'Paused',
       planKindOther: 'Other',
+      planColors: 'Colors',
+      planColorsTitle: 'Task tree colors',
+      planColorsHint: 'Colors distinguish task states in the left tree. Defaults follow the seven state categories; changes are saved in this browser.',
+      planColorsReset: 'Reset defaults',
+      planColorAria: '{kind} color',
       planNoMatches: 'No nodes match the current search/filter.',
       planSelectNode: 'Select a node to see its details.',
       planLinks: 'Evidence links',
@@ -314,6 +331,11 @@ window.__ModuleLoader__.load({
       planKindOpen: '待验证',
       planKindPaused: '暂缓',
       planKindOther: '其它',
+      planColors: '配色',
+      planColorsTitle: '任务树配色',
+      planColorsHint: '颜色用于在左侧目录区分任务状态。默认按七类状态配色；修改保存在当前浏览器。',
+      planColorsReset: '恢复默认',
+      planColorAria: '{kind} 颜色',
       planNoMatches: '没有匹配的节点。',
       planSelectNode: '选择一个节点查看详情。',
       planLinks: '证据链接',
@@ -579,6 +601,36 @@ window.__ModuleLoader__.load({
       const date = new Date(value)
       if (Number.isNaN(date.getTime())) return ''
       try { return date.toLocaleString() } catch { return String(value) }
+    }
+
+    function planKindOf(value) {
+      return Object.prototype.hasOwnProperty.call(DEFAULT_PLAN_KIND_COLORS, value) ? value : 'other'
+    }
+
+    function normalizePlanKindColor(value) {
+      const raw = String(value == null ? '' : value).trim().toLowerCase()
+      return /^#[0-9a-f]{6}$/.test(raw) ? raw : ''
+    }
+
+    function loadPlanKindColors() {
+      const colors = { ...DEFAULT_PLAN_KIND_COLORS }
+      try {
+        if (typeof localStorage === 'undefined') return colors
+        const stored = JSON.parse(localStorage.getItem(LS_PLAN_KIND_COLORS) || '{}')
+        for (const kind of Object.keys(DEFAULT_PLAN_KIND_COLORS)) {
+          const color = normalizePlanKindColor(stored && stored[kind])
+          if (color) colors[kind] = color
+        }
+      } catch { /* private mode or malformed value: use defaults */ }
+      return colors
+    }
+
+    function savePlanKindColors(colors) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(LS_PLAN_KIND_COLORS, JSON.stringify(colors))
+        }
+      } catch { /* private mode: keep the in-memory choice */ }
     }
 
     function suggestedReviewSlug(fileName) {
@@ -940,11 +992,12 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-plan-tree{flex:0 0 330px;width:330px;min-width:0;overflow:auto;padding:8px 6px 24px;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
 .zyr-plan-tree-row{display:flex;align-items:flex-start;gap:2px;min-width:0}
 .zyr-plan-caret{display:inline-flex;flex:none;width:18px;height:26px;align-items:center;justify-content:center;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
-.zyr-plan-tree-item{display:flex;flex:1 1 auto;align-items:baseline;gap:6px;min-width:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer}
+.zyr-plan-tree-item{display:flex;flex:1 1 auto;align-items:baseline;gap:6px;min-width:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;box-shadow:inset 3px 0 0 var(--zyr-kind-color,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer}
 @media (hover:hover){.zyr-plan-tree-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}
 .zyr-plan-tree-item[data-active="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-brand-primary);font-weight:600}
 .zyr-plan-tree-id{flex:none;color:var(--dsw-alias-brand-primary);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}
 .zyr-plan-tree-title{min-width:0;overflow-wrap:anywhere}
+.zyr-plan-tree-dot{flex:none;align-self:flex-start;width:8px;height:8px;margin-top:4px;border-radius:50%;background:var(--zyr-kind-color,var(--dsw-alias-label-secondary))}
 .zyr-plan-back{display:none}
 .zyr-plan-detail{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:18px 24px 60px}
 .zyr-plan-detail-head{min-width:0}
@@ -964,6 +1017,13 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-plan-edit-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .zyr-plan-edit .zyr-select,.zyr-plan-edit-input{width:100%;min-width:0}
 .zyr-plan-edit-input{height:32px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
+.zyr-plan-colorsbtn{flex:none}
+.zyr-plan-color-list{display:flex;flex-direction:column;gap:6px}
+.zyr-plan-color-row{display:flex;align-items:center;gap:10px;min-height:38px}
+.zyr-plan-color-name{display:inline-flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;font-size:13px}
+.zyr-plan-color-name .zyr-plan-tree-dot{margin-top:0}
+.zyr-plan-color-code{flex:none;color:var(--dsw-alias-label-secondary);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}
+.zyr-plan-color-input{flex:none;width:42px;height:30px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;cursor:pointer}
 .zyr-plan-md{margin-top:14px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .zyr-plan-md h1{font-size:22px;line-height:1.3;margin:18px 0 8px}
 .zyr-plan-md h2{font-size:18px;line-height:1.35;margin:22px 0 8px}
@@ -1099,9 +1159,10 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-plan[data-mobile-pane="detail"] .zyr-plan-toolbar,.zyr-plan[data-mobile-pane="detail"] .zyr-plan-tree{display:none}
   .zyr-plan[data-mobile-pane="list"] .zyr-plan-detail{display:none}
   .zyr-plan-toolbar{padding:8px 16px;gap:6px 8px}
-  .zyr-plan-search{order:1;flex:1 1 auto;min-width:120px;max-width:none}
+  .zyr-plan-search{order:1;flex:1 1 120px;min-width:120px;max-width:none}
   .zyr-plan-meta{order:2;flex:none}
-  .zyr-plan-filters{order:3;flex:1 1 100%;flex-wrap:nowrap;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  .zyr-plan-colorsbtn{order:3;flex:none}
+  .zyr-plan-filters{order:4;flex:1 1 100%;flex-wrap:nowrap;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
   .zyr-plan-filters::-webkit-scrollbar{display:none}
   .zyr-plan-filters .zyr-plan-filter{flex:none;white-space:nowrap}
   .zyr-plan-tree{flex:1 1 auto;max-height:none;border-bottom:0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
@@ -1255,6 +1316,8 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [planFilter, setPlanFilter] = useState('all')
       const [planExpanded, setPlanExpanded] = useState({})
       const [planMobilePane, setPlanMobilePane] = useState('list')
+      const [planKindColors, setPlanKindColors] = useState(loadPlanKindColors)
+      const [planColorOpen, setPlanColorOpen] = useState(false)
       const [planFeedback, setPlanFeedback] = useState([])
       const [planFeedbackLoading, setPlanFeedbackLoading] = useState(false)
       const [planFeedbackError, setPlanFeedbackError] = useState('')
@@ -1475,6 +1538,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setPlanFilter('all')
         setPlanExpanded({})
         setPlanMobilePane('list')
+        setPlanColorOpen(false)
         setPlanFeedback([])
         setPlanFeedbackOpen(false)
         setPlanFeedbackDraft('')
@@ -1793,6 +1857,22 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         setPlanNodeId(id)
         setPlanNode(null)
         setPlanNodeError('')
+      }
+
+      function updatePlanKindColor(kind, value) {
+        const color = normalizePlanKindColor(value)
+        if (!color) return
+        setPlanKindColors((previous) => {
+          const next = { ...previous, [kind]: color }
+          savePlanKindColors(next)
+          return next
+        })
+      }
+
+      function resetPlanKindColors() {
+        const defaults = { ...DEFAULT_PLAN_KIND_COLORS }
+        setPlanKindColors(defaults)
+        savePlanKindColors(defaults)
       }
 
       function openPlanEdit() {
@@ -3004,31 +3084,39 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                 : null,
             )
 
-      const planTreeRows = planItems.map((item) => h('div', {
-        key: item.id,
-        className: 'zyr-plan-tree-row',
-        style: { paddingLeft: (6 + item.depth * 14) + 'px' },
-      },
-        item.hasChildren
-          ? h('button', {
-            type: 'button',
-            className: 'zyr-plan-caret',
-            'aria-label': t('planToggleChildren') + ': ' + item.id,
-            'aria-expanded': item.open ? 'true' : 'false',
-            onClick: () => togglePlanNode(item.id),
-          }, item.open ? '▾' : '▸')
-          : h('span', { className: 'zyr-plan-caret', 'aria-hidden': true }),
-        h('button', {
-          type: 'button',
-          className: 'zyr-plan-tree-item',
-          'data-active': planNodeId === item.id ? 'true' : 'false',
-          'data-kind': item.node.kind || '',
-          onClick: () => choosePlanNode(item.id),
+      const planTreeRows = planItems.map((item) => {
+        const kind = planKindOf(item.node.kind)
+        return h('div', {
+          key: item.id,
+          className: 'zyr-plan-tree-row',
+          style: {
+            paddingLeft: (6 + item.depth * 14) + 'px',
+            '--zyr-kind-color': planKindColors[kind] || DEFAULT_PLAN_KIND_COLORS.other,
+          },
         },
-          h('span', { className: 'zyr-plan-tree-id' }, item.node.id),
-          h('span', { className: 'zyr-plan-tree-title' }, item.node.title || item.node.id),
-        ),
-      ))
+          item.hasChildren
+            ? h('button', {
+              type: 'button',
+              className: 'zyr-plan-caret',
+              'aria-label': t('planToggleChildren') + ': ' + item.id,
+              'aria-expanded': item.open ? 'true' : 'false',
+              onClick: () => togglePlanNode(item.id),
+            }, item.open ? '▾' : '▸')
+            : h('span', { className: 'zyr-plan-caret', 'aria-hidden': true }),
+          h('button', {
+            type: 'button',
+            className: 'zyr-plan-tree-item',
+            'data-active': planNodeId === item.id ? 'true' : 'false',
+            'data-kind': kind,
+            title: t(PLAN_KIND_KEYS[kind] || 'planKindOther'),
+            onClick: () => choosePlanNode(item.id),
+          },
+            h('span', { className: 'zyr-plan-tree-dot', 'aria-hidden': true }),
+            h('span', { className: 'zyr-plan-tree-id' }, item.node.id),
+            h('span', { className: 'zyr-plan-tree-title' }, item.node.title || item.node.id),
+          ),
+        )
+      })
 
       const planView = view !== 'plan' ? null
         : (planPhase === 'loading' || planPhase === 'idle')
@@ -3065,6 +3153,14 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                     nodes: Object.keys(planNodes).length,
                     logs: (planTree && planTree.logCount) || 0,
                   })),
+                  h('button', {
+                    type: 'button',
+                    className: 'zyr-btn zyr-btn-sm zyr-btn-outline zyr-plan-colorsbtn',
+                    title: t('planColorsTitle'),
+                    'aria-haspopup': 'dialog',
+                    'aria-expanded': planColorOpen ? 'true' : 'false',
+                    onClick: () => setPlanColorOpen(true),
+                  }, t('planColors')),
                 ),
                 h('div', { className: 'zyr-plan-body' },
                   h('div', { className: 'zyr-plan-tree' },
@@ -3481,6 +3577,64 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         ),
       ) : null
 
+      const planColorDialog = planColorOpen ? h('div', {
+        className: 'zyr-modal-backdrop',
+        onClick: (event) => { if (event.target === event.currentTarget) setPlanColorOpen(false) },
+      },
+        h('div', {
+          className: 'zyr-modal zyr-plan-colors',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('planColorsTitle'),
+        },
+          h('div', { className: 'zyr-modal-head' },
+            h('div', null,
+              h('h2', { className: 'zyr-modal-title' }, t('planColorsTitle')),
+              h('p', { className: 'zyr-adddoc-hint' }, t('planColorsHint')),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'zyr-iconbtn',
+              'aria-label': t('close'),
+              title: t('close'),
+              onClick: () => setPlanColorOpen(false),
+            }, '×'),
+          ),
+          h('div', { className: 'zyr-modal-body' },
+            h('div', { className: 'zyr-plan-color-list' }, PLAN_KIND_ORDER.map((kind) => {
+              const color = planKindColors[kind] || DEFAULT_PLAN_KIND_COLORS[kind]
+              const label = t(PLAN_KIND_KEYS[kind] || 'planKindOther')
+              return h('label', { key: kind, className: 'zyr-plan-color-row' },
+                h('span', { className: 'zyr-plan-color-name' },
+                  h('span', { className: 'zyr-plan-tree-dot', style: { background: color }, 'aria-hidden': true }),
+                  label,
+                ),
+                h('code', { className: 'zyr-plan-color-code' }, color),
+                h('input', {
+                  type: 'color',
+                  className: 'zyr-plan-color-input',
+                  value: color,
+                  'aria-label': t('planColorAria', { kind: label }),
+                  onChange: (event) => updatePlanKindColor(kind, event.target.value),
+                }),
+              )
+            })),
+          ),
+          h('div', { className: 'zyr-modal-foot' },
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              onClick: resetPlanKindColors,
+            }, t('planColorsReset')),
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              onClick: () => setPlanColorOpen(false),
+            }, t('close')),
+          ),
+        ),
+      ) : null
+
       const planEditDialog = planEditOpen ? h('div', {
         className: 'zyr-modal-backdrop',
         onClick: (event) => { if (event.target === event.currentTarget) closePlanEdit() },
@@ -3874,6 +4028,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         docPickerDialog,
         addDocDialog,
         manageDialog,
+        planColorDialog,
         planEditDialog,
         serversDialog,
         notice

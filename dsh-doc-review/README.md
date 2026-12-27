@@ -126,6 +126,16 @@ are not review documents and their feedback notes are stored separately from
   under `plan/feedback/<nodeId>.json`, written only by the standalone review
   server) and **Regenerate** (explicit gen.py refresh). Saving feedback can
   notify the current session; the compose checkbox saves without notification.
+- **State colors.** Every left-tree row carries a colored 8px dot and a 3px
+  inset stripe (plus a kind tooltip) matching the seven state categories.
+  Defaults follow `plan/README.md`: `done #22c55e`, `active #3b82f6`,
+  `confirmed #06b6d4`, `partial #a855f7`, `open #f59e0b`, `paused #9ca3af`,
+  `other #f97316`; unknown kinds fall back to `other`. The toolbar **Colors**
+  button opens a dialog with one color picker per state plus its hex code and
+  **Reset defaults**. Changes apply immediately and persist per browser in
+  `localStorage['zyagent.docReview.planKindColors']`; they never touch plan
+  files. The Colors button shares the search/count row on ≤700px so the mobile
+  toolbar stays 81px tall.
 - At container width ≤700px the task tree is a master–detail flow instead of
   stacking both panes: the list view shows the compact toolbar plus the full
   tree; tapping a node switches to the detail view, which hides the toolbar and
@@ -576,6 +586,16 @@ project whose server is down only shows its own error card in the Review Center.
   (`Feedback saved (not notified)`, `Feedback 1/1`); that test feedback was
   deleted. Both composers had the hint, title and `aria-keyshortcuts`; plain
   Enter was not intercepted by the shortcut handler.
+- Task-tree colors live pass (2026-12-27, headless Chrome 1454 + 390×844):
+  default dots/stripes rendered `open` #f59e0b and `done` #22c55e for P0/P3 and
+  P1/P2; the Colors dialog listed all seven defaults with color inputs. Setting
+  Done to `#ff00aa` immediately changed P1's dot/stripe to `rgb(255,0,170)` and
+  stored the full map in `localStorage['zyagent.docReview.planKindColors']`;
+  after a page reload/navigation it persisted. `Reset defaults` restored
+  `#22c55e` and all default values. At 390×844 the toolbar stayed 81px with
+  search+count+Colors on one row and filters on the next; the color dialog was a
+  390×494 bottom sheet with all seven rows and Reset/Close inside the viewport;
+  `innerWidth = clientWidth = scrollWidth = 390`.
 - Live Add document (desktop 1454 and phone-width 390×844 through the Tailscale
   proxy `100.64.0.1:3082`): the dialog is a full-width bottom sheet (390×658),
   file input + File.text() auto-fills HTML and slug, preflight shows title/text

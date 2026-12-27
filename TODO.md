@@ -170,3 +170,11 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 节点 feedback compose 复用同一快捷键；桌面显示 `⌘/Ctrl + Enter` 提示，coarse pointer 隐藏；Save 按钮带 title 与 `aria-keyshortcuts`
 - [x] headless live：Meta+Enter 保存文档批注（Notes 12→13，随后删除并还原 notes JSON）；Ctrl+Enter 保存节点反馈（随后删除）
 - [x] 38 Node tests 通过（Client-only 改动，无新增测试数）
+
+## 追加：任务树状态配色（2026-12-28）
+
+- [x] 左侧目录按七类状态显示彩色圆点 + 3px 左侧色条 + kind tooltip；默认 done 绿/active 蓝/confirmed 青/partial 紫/open 黄/paused 灰/other 橙，未知归 other
+- [x] Task tree 工具栏新增 Colors 按钮：弹层逐项 color picker + hex 显示 + Reset defaults；即时生效
+- [x] 配色保存在本浏览器 `localStorage['zyagent.docReview.planKindColors']`（JSON 七键，非法值回落默认），不改 plan 文件
+- [x] headless live：默认色、Done→#ff00aa 即时生效、刷新后持久化、恢复默认；390×844 工具栏仍 81px、弹层 390×494、`innerWidth=clientWidth=scrollWidth=390`
+- [x] 38 Node tests（Client-only，无新增测试数）
