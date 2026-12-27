@@ -178,3 +178,11 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 配色保存在本浏览器 `localStorage['zyagent.docReview.planKindColors']`（JSON 七键，非法值回落默认），不改 plan 文件
 - [x] headless live：默认色、Done→#ff00aa 即时生效、刷新后持久化、恢复默认；390×844 工具栏仍 81px、弹层 390×494、`innerWidth=clientWidth=scrollWidth=390`
 - [x] 38 Node tests（Client-only，无新增测试数）
+
+## 追加：状态筛选按钮颜色与文字自动对比（2026-12-28）
+
+- [x] 筛选 chip 与左侧目录同源：按 kind 使用状态色底；`All` 保持中性；title 显示 `label · #hex`
+- [x] 自动文字对比：WCAG 相对亮度 + 黑/白对比度比较，亮色→黑字、深色→白字；自定义配色即时重新计算
+- [x] 选中 kind chip：加粗 + 2px inset ring（使用该 chip 的 ink 色，始终与底色高对比）；未选中不加 ring
+- [x] headless 1454 实测默认色/黑字、Done 选中样式、#111827 自动白字、#fde68a 自动黑字、恢复默认；390 下 toolbar 81px、筛选行横向滚动、sw=390
+- [x] 38 Node tests（Client-only，无新增测试数）

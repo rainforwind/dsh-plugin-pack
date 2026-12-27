@@ -134,8 +134,14 @@ are not review documents and their feedback notes are stored separately from
   button opens a dialog with one color picker per state plus its hex code and
   **Reset defaults**. Changes apply immediately and persist per browser in
   `localStorage['zyagent.docReview.planKindColors']`; they never touch plan
-  files. The Colors button shares the search/count row on ≤700px so the mobile
-  toolbar stays 81px tall.
+  files. The toolbar **state-filter chips use the same fills**: each kind chip
+  is filled with its state color, and its text automatically switches between
+  black and white by choosing whichever has the higher WCAG contrast ratio
+  against that fill (relative-luminance threshold; custom dark colors get white
+  ink, light colors get black). The selected kind chip is marked by a 2px inset
+  ring in its own ink color plus bold text; `All` stays neutral. Each chip's
+  title shows `label · #hex`. The Colors button shares the search/count row on
+  ≤700px so the mobile toolbar stays 81px tall.
 - At container width ≤700px the task tree is a master–detail flow instead of
   stacking both panes: the list view shows the compact toolbar plus the full
   tree; tapping a node switches to the detail view, which hides the toolbar and
@@ -595,6 +601,15 @@ project whose server is down only shows its own error card in the Review Center.
   `#22c55e` and all default values. At 390×844 the toolbar stayed 81px with
   search+count+Colors on one row and filters on the next; the color dialog was a
   390×494 bottom sheet with all seven rows and Reset/Close inside the viewport;
+  `innerWidth = clientWidth = scrollWidth = 390`.
+- Filter-chip contrast pass (2026-12-28, headless Chrome): default chips had
+  `#22c55e/#3b82f6/#06b6d4/#a855f7/#f59e0b/#9ca3af` fills with automatically
+  chosen black ink and `Done · #hex` titles; selecting Done gave
+  `font-weight:700` and a 2px inset black ring. Changing Done to dark
+  `#111827` switched the chip ink and selected ring to white; changing it to
+  light `#fde68a` switched both back to black; Reset defaults restored
+  `#22c55e`. `All` remained neutral. At 390×844 the toolbar stayed 81px,
+  filters scrolled horizontally (358px client / 384px scroll width), and
   `innerWidth = clientWidth = scrollWidth = 390`.
 - Live Add document (desktop 1454 and phone-width 390×844 through the Tailscale
   proxy `100.64.0.1:3082`): the dialog is a full-width bottom sheet (390×658),

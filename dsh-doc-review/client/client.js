@@ -612,6 +612,21 @@ window.__ModuleLoader__.load({
       return /^#[0-9a-f]{6}$/.test(raw) ? raw : ''
     }
 
+    // WCAG relative luminance; choose whichever of black/white has the higher
+    // contrast ratio against the fill so custom palette colors stay readable.
+    function planKindInk(color) {
+      const hex = normalizePlanKindColor(color)
+      if (!hex) return '#ffffff'
+      const channels = [0, 2, 4].map((offset) => {
+        const value = parseInt(hex.slice(1 + offset, 3 + offset), 16) / 255
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
+      })
+      const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+      const contrastWithBlack = (luminance + 0.05) / 0.05
+      const contrastWithWhite = 1.05 / (luminance + 0.05)
+      return contrastWithBlack >= contrastWithWhite ? '#000000' : '#ffffff'
+    }
+
     function loadPlanKindColors() {
       const colors = { ...DEFAULT_PLAN_KIND_COLORS }
       try {
@@ -987,6 +1002,9 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-plan-filter{height:26px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
 @media (hover:hover){.zyr-plan-filter:hover{background:var(--dsw-alias-interactive-bg-hover)}}
 .zyr-plan-filter[data-on="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-weight:600}
+.zyr-plan-filter[data-kind]{border-color:transparent;background:var(--zyr-kind-color);color:var(--zyr-kind-ink);font-weight:500}
+@media (hover:hover){.zyr-plan-filter[data-kind]:hover{background:var(--zyr-kind-color);filter:brightness(1.06)}}
+.zyr-plan-filter[data-kind][data-on="true"]{border-color:transparent;background:var(--zyr-kind-color);color:var(--zyr-kind-ink);font-weight:700;box-shadow:inset 0 0 0 2px var(--zyr-kind-ink)}
 .zyr-plan-meta{margin-left:auto;color:var(--dsw-alias-label-secondary);font-size:11px;white-space:nowrap}
 .zyr-plan-body{display:flex;flex:1 1 auto;min-width:0;min-height:0}
 .zyr-plan-tree{flex:0 0 330px;width:330px;min-width:0;overflow:auto;padding:8px 6px 24px;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
@@ -3139,16 +3157,27 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                     className: 'zyr-plan-filters',
                     role: 'group',
                     'aria-label': t('planFilter'),
-                  }, planKindOptions.map((kind) => h('button', {
-                    key: kind,
-                    type: 'button',
-                    className: 'zyr-plan-filter',
-                    'data-on': planFilter === kind ? 'true' : 'false',
-                    'aria-pressed': planFilter === kind ? 'true' : 'false',
-                    onClick: () => setPlanFilter(kind),
-                  }, kind === 'all'
-                    ? t('planFilterAll')
-                    : t(PLAN_KIND_KEYS[kind] || 'planKindOther')))),
+                  }, planKindOptions.map((kind) => {
+                    const label = kind === 'all'
+                      ? t('planFilterAll')
+                      : t(PLAN_KIND_KEYS[kind] || 'planKindOther')
+                    const kindKey = kind === 'all' ? null : planKindOf(kind)
+                    const color = kindKey ? (planKindColors[kindKey] || DEFAULT_PLAN_KIND_COLORS[kindKey]) : ''
+                    return h('button', {
+                      key: kind,
+                      type: 'button',
+                      className: 'zyr-plan-filter',
+                      'data-on': planFilter === kind ? 'true' : 'false',
+                      'data-kind': kindKey || undefined,
+                      'aria-pressed': planFilter === kind ? 'true' : 'false',
+                      style: kindKey ? {
+                        '--zyr-kind-color': color,
+                        '--zyr-kind-ink': planKindInk(color),
+                      } : undefined,
+                      title: kindKey ? label + ' · ' + color : undefined,
+                      onClick: () => setPlanFilter(kind),
+                    }, label)
+                  })),
                   h('span', { className: 'zyr-plan-meta' }, t('planMeta', {
                     nodes: Object.keys(planNodes).length,
                     logs: (planTree && planTree.logCount) || 0,
