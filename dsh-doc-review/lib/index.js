@@ -24,6 +24,7 @@ import {
 import { readPlanNode, readPlanTree } from './plan.js'
 import { createDocReviewTools, DOC_REVIEW_SKILL } from './note-tools.js'
 import { articleText } from './document-text.js'
+import { createServerController, normalizeServerSpec } from './servers.js'
 
 export const name = 'dsh-doc-review'
 // DSH 0.4 can activate user bundles before the Web carrier is available.
@@ -52,7 +53,7 @@ function normalizeServerUrl(value, fallback) {
  * `reviewServerUrl` + `repoRoot` shape stays valid and becomes project
  * `zyagent`.
  * @param {Record<string, unknown>} [config]
- * @returns {Array<{id: string, label: string, reviewServerUrl: string, repoRoot: string}>}
+ * @returns {Array<{id: string, label: string, reviewServerUrl: string, repoRoot: string, server: {script: string, python: string, args: string[]}}>}
  */
 export function normalizeProjects(config) {
   const source = config && typeof config === 'object' ? config : {}
@@ -60,6 +61,7 @@ export function normalizeProjects(config) {
   const fallbackRoot = typeof source.repoRoot === 'string' && source.repoRoot.trim() !== ''
     ? source.repoRoot.trim()
     : DEFAULT_REPO_ROOT
+  const fallbackServer = source.server
   const raw = Array.isArray(source.projects) ? source.projects : []
   const projects = []
   const seen = new Set()
@@ -73,10 +75,17 @@ export function normalizeProjects(config) {
     const repoRoot = typeof item.repoRoot === 'string' && item.repoRoot.trim() !== ''
       ? item.repoRoot.trim()
       : fallbackRoot
-    projects.push({ id, label, reviewServerUrl, repoRoot })
+    const server = normalizeServerSpec(item.server !== undefined ? item.server : fallbackServer, repoRoot)
+    projects.push({ id, label, reviewServerUrl, repoRoot, server })
   }
   if (projects.length > 0) return projects
-  return [{ id: DEFAULT_PROJECT_ID, label: 'zyagent', reviewServerUrl: fallbackUrl, repoRoot: fallbackRoot }]
+  return [{
+    id: DEFAULT_PROJECT_ID,
+    label: 'zyagent',
+    reviewServerUrl: fallbackUrl,
+    repoRoot: fallbackRoot,
+    server: normalizeServerSpec(fallbackServer, fallbackRoot),
+  }]
 }
 
 function isSlug(value) {
@@ -454,6 +463,14 @@ function sendPlanError(response, error) {
   sendJson(response, 502, { ok: false, error: 'plan-error', detail: String((error && error.message) || error) })
 }
 
+function sendServerError(response, error) {
+  sendJson(response, (error && error.httpStatus) || 500, {
+    ok: false,
+    error: (error && error.code) || 'server-control-failed',
+    detail: String((error && (error.detail || error.message)) || error),
+  })
+}
+
 async function routePlan(response, project, parts, method) {
   if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
 
@@ -509,6 +526,17 @@ async function route(ctx, options, request, response) {
     return
   }
 
+  if (segments.length === 1 && segments[0] === 'servers') {
+    if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+    try {
+      const servers = await options.servers.statusAll()
+      sendJson(response, 200, { ok: true, servers })
+    } catch (error) {
+      sendServerError(response, error)
+    }
+    return
+  }
+
   if (segments.length === 1 && segments[0] === 'inbox') {
     if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
     await proxyGet(response, defaultProject.reviewServerUrl, '/api/reviews/inbox' + url.search)
@@ -525,6 +553,31 @@ async function route(ctx, options, request, response) {
     if (tail.length === 1 && tail[0] === 'inbox') {
       if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
       await proxyGet(response, project.reviewServerUrl, '/api/reviews/inbox' + url.search)
+      return
+    }
+    if (tail[0] === 'server') {
+      if (tail.length === 1) {
+        if (method !== 'GET') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+        try {
+          sendJson(response, 200, { ok: true, server: await options.servers.status(project.id) })
+        } catch (error) {
+          sendServerError(response, error)
+        }
+        return
+      }
+      if (tail.length === 2 && (tail[1] === 'start' || tail[1] === 'stop')) {
+        if (method !== 'POST') { sendJson(response, 405, { ok: false, error: 'method-not-allowed' }); return }
+        try {
+          const server = tail[1] === 'start'
+            ? await options.servers.start(project.id)
+            : await options.servers.stop(project.id)
+          sendJson(response, 200, { ok: true, server })
+        } catch (error) {
+          sendServerError(response, error)
+        }
+        return
+      }
+      sendJson(response, 404, { ok: false, error: 'not-found' })
       return
     }
     if (tail[0] === 'plan') {
@@ -799,7 +852,7 @@ async function route(ctx, options, request, response) {
 
 /**
  * @param {import('@deepseek-ai/cordis').Context} ctx
- * @param {{ reviewServerUrl?: string, repoRoot?: string }} [config]
+ * @param {{ reviewServerUrl?: string, repoRoot?: string, serverStateDir?: string, server?: {script?: string, python?: string, args?: string[]}, projects?: Array<{id: string, label?: string, reviewServerUrl?: string, repoRoot?: string, server?: {script?: string, python?: string, args?: string[]}}> }} [config]
  */
 export function apply(ctx, config = {}) {
   const webServer = ctx.get('webServer')
@@ -808,6 +861,12 @@ export function apply(ctx, config = {}) {
     return
   }
   const projects = normalizeProjects(config)
+  const servers = createServerController({
+    projects,
+    stateDir: typeof config.serverStateDir === 'string' && config.serverStateDir.trim() !== ''
+      ? config.serverStateDir.trim()
+      : undefined,
+  })
 
   // Agent-facing surface: the tools make notes visible without a shell, and
   // the runtime skill adds one short routing description to the session's
@@ -834,7 +893,7 @@ export function apply(ctx, config = {}) {
     kind: 'prefix',
     path: API_PREFIX,
     auth: 'required',
-    handler: (request, response) => route(ctx, { projects }, request, response).catch((error) => {
+    handler: (request, response) => route(ctx, { projects, servers }, request, response).catch((error) => {
       console.warn('[dsh-doc-review] API handler failed:', error)
       sendJson(response, 500, { ok: false, error: 'internal-error' })
     }),

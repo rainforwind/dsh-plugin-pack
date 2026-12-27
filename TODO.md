@@ -121,3 +121,11 @@ review server 由 zyagent 的 `tools/doc_review/server.py --root
 - [x] 新增 inject 回归断言；32 Node tests + 3 Python tests
 - [x] 重启两个 standalone review server（12627/12628）；UI 恢复 4 docs、notes 可读
 - [ ] 完整退出/冷启动 DSH 后再确认一次
+
+## 追加：Review 服务器进程管理（2026-12-27）
+
+- [x] Host `lib/servers.js`：状态探测（`/api/reviews`，1.5s）、detached 启动、PID/日志、SIGTERM→SIGKILL、外部进程 `lsof`/`ss` 发现与命令行校验
+- [x] 路由 `GET /servers`、`GET /projects/<pid>/server`、`POST .../server/start|stop`；配置 `projects[].server {script, python, args}` 与 `serverStateDir`
+- [x] Client 页头「服务 n/m」状态点 + 服务器弹层（URL/PID/状态/启停）；390 下按钮与 tabs 同行，header 仍 159px
+- [x] 34 Node tests；桌面 + 390 实测；两个服务器已由插件启动（PID 32389/32200，12627 4 docs、12628 todo）
+- [ ] 完整重启 DSH 后确认 detached server 继续运行

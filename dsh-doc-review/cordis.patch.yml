@@ -11,7 +11,18 @@
             label: zyagent
             reviewServerUrl: http://100.64.0.1:12627
             repoRoot: /Users/zhou/workspace/zyagent
+            # Optional process-control config for the standalone review server.
+            # script defaults to <repoRoot>/tools/doc_review/server.py (relative
+            # paths resolve against repoRoot); python defaults to python3.
+            # --host/--port come from reviewServerUrl and --root is repoRoot.
+            server:
+              script: /Users/zhou/workspace/zyagent/tools/doc_review/server.py
+              python: python3
           - id: dsh-plugin-pack
             label: dsh-plugin-pack
             reviewServerUrl: http://100.64.0.1:12628
             repoRoot: /Users/zhou/workspace/dsh-plugin-pack
+            server:
+              # The server code lives in zyagent; --root is this project's repoRoot.
+              script: /Users/zhou/workspace/zyagent/tools/doc_review/server.py
+              python: python3

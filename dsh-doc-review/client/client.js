@@ -226,6 +226,26 @@ window.__ModuleLoader__.load({
       notNotifiedBadge: 'Not notified',
       ariaNoteActions: 'Selected text actions',
       ariaFilter: 'Filter notes',
+      servers: 'Servers',
+      serversCount: 'Servers {up}/{total}',
+      serversTitle: 'Review servers',
+      serversHint: 'Each project has its own standalone review server process. Check its state here and start or stop it; servers started by the plugin keep running after a DSH restart.',
+      serverRunning: 'Running',
+      serverStopped: 'Stopped',
+      serverError: 'Unavailable',
+      serverStart: 'Start',
+      serverStop: 'Stop',
+      serverStarting: 'Starting…',
+      serverStopping: 'Stopping…',
+      serverStarted: 'Server started: {project}',
+      serverStoppedNotice: 'Server stopped: {project}',
+      serverStartFailed: 'Could not start: {error}',
+      serverStopFailed: 'Could not stop: {error}',
+      serverStatusFailed: 'Could not read server status: {error}',
+      serverStartUnavailable: 'Cannot start: the configured review server script is missing or the URL is invalid',
+      serverStartBlocked: 'Cannot start while the server is not in a stopped state',
+      serverStopUnavailable: 'Cannot stop: the running process could not be identified',
+      noServers: 'No review servers are configured.',
     }
 
     const zh = {
@@ -408,6 +428,26 @@ window.__ModuleLoader__.load({
       notNotifiedBadge: '未通知',
       ariaNoteActions: '选中文字操作',
       ariaFilter: '筛选批注',
+      servers: '服务',
+      serversCount: '服务 {up}/{total}',
+      serversTitle: 'Review 服务器',
+      serversHint: '每个项目对应一个独立的 review server 进程。可在此查看状态并启动或停止；由插件启动的服务器在 DSH 重启后会继续运行。',
+      serverRunning: '在线',
+      serverStopped: '已停止',
+      serverError: '不可用',
+      serverStart: '启动',
+      serverStop: '停止',
+      serverStarting: '启动中…',
+      serverStopping: '停止中…',
+      serverStarted: '服务器已启动：{project}',
+      serverStoppedNotice: '服务器已停止：{project}',
+      serverStartFailed: '启动失败：{error}',
+      serverStopFailed: '停止失败：{error}',
+      serverStatusFailed: '无法获取服务器状态：{error}',
+      serverStartUnavailable: '无法启动：找不到 review server 脚本或配置无效',
+      serverStartBlocked: '服务器当前不是已停止状态，不能启动',
+      serverStopUnavailable: '无法停止：没有识别到运行中的 review server 进程',
+      noServers: '还没有配置 review 服务器。',
     }
 
     let boundT = null
@@ -770,6 +810,19 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-status{font-size:11px;font-weight:600}
 .zyr-status[data-status="open"]{color:var(--dsw-alias-brand-primary)}
 .zyr-status[data-status="resolved"]{color:var(--dsw-alias-state-success-primary)}
+.zyr-serverbtn{gap:5px;padding:0 8px;margin-left:6px;vertical-align:middle}
+.zyr-serverdot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--dsw-alias-label-secondary)}
+.zyr-serverdot[data-state="running"]{background:var(--dsw-alias-state-success-primary)}
+.zyr-serverdot[data-state="stopped"],.zyr-serverdot[data-state="error"]{background:var(--dsw-alias-state-error-primary)}
+.zyr-serverdot[data-state="partial"]{background:var(--dsw-alias-brand-primary)}
+.zyr-servers-list{display:flex;flex-direction:column;gap:10px}
+.zyr-server-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+.zyr-server-info{flex:1 1 220px;min-width:0}
+.zyr-server-name{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.zyr-server-meta{margin-top:2px;font-size:11px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.zyr-server-detail{margin-top:3px;font-size:11px;line-height:1.45;color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere;white-space:pre-wrap}
+.zyr-server-actions{display:flex;flex:none;align-items:center;gap:8px}
+.zyr-serverstate{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .zyr-notify-badge{font-size:10px;line-height:1.4;color:var(--dsw-alias-label-secondary)}
 .zyr-notify-badge[data-ok="false"]{color:var(--dsw-alias-state-warn-primary)}
 .zyr-note-actions{display:flex;flex-wrap:wrap;gap:2px;margin:8px 0 0}
@@ -784,7 +837,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 .zyr-toast[data-kind="error"]{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
 .zyr-notes-toggle{display:none;position:absolute;right:16px;bottom:16px;z-index:19;box-shadow:var(--dsw-shadow-lv2,0 4px 18px rgba(0,0,0,.2))}
 .zyr-footer-note{flex:none;padding:0 24px 12px;color:var(--dsw-alias-label-secondary);font-size:11px}
-.zyr-viewtabs{display:flex;gap:4px;margin-top:10px}
+.zyr-viewtabs{display:inline-flex;gap:4px;margin-top:10px;vertical-align:middle}
 .zyr-viewtab{height:28px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
 @media (hover:hover){.zyr-viewtab:hover{background:var(--dsw-alias-interactive-bg-hover)}}
 .zyr-viewtab[data-on="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-weight:600}
@@ -941,6 +994,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
   .zyr-kicker,.zyr-subtitle{display:none}
   .zyr-title{margin:0;font-size:17px;line-height:24px}
   .zyr-viewtabs{margin-top:0}
+  .zyr-serverbtn{height:28px;padding:0 8px;margin-left:0}
   .zyr-controls{gap:6px 8px}
 }
 `
@@ -1044,6 +1098,13 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const [projectsLoading, setProjectsLoading] = useState(true)
       const [projectsError, setProjectsError] = useState('')
       const [projectsEpoch, setProjectsEpoch] = useState(0)
+      const [servers, setServers] = useState([])
+      const [serversLoading, setServersLoading] = useState(true)
+      const [serversError, setServersError] = useState('')
+      const [serversEpoch, setServersEpoch] = useState(0)
+      const [serversOpen, setServersOpen] = useState(false)
+      const [serversBusy, setServersBusy] = useState({})
+      const [serversActionError, setServersActionError] = useState('')
       const [projectId, setProjectId] = useState(() => {
         try { return localStorage.getItem(LS_PROJECT) || '' } catch { return '' }
       })
@@ -1111,6 +1172,11 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
       const docs = activeProject && Array.isArray(activeProject.docs) ? activeProject.docs : []
       const docsLoading = projectsLoading
       const docsError = projectsError || (activeProject && activeProject.error) || ''
+      const serversRunning = servers.filter((server) => server.state === 'running').length
+      const serverDotState = servers.length === 0
+        ? 'unknown'
+        : serversRunning === servers.length ? 'running' : serversRunning === 0 ? 'stopped' : 'partial'
+      const serversBusyCount = Object.keys(serversBusy).length
       const selectedNotifyRow = sessionRows.find((row) => row.id === notifyTarget) || null
       const notifyTargetMissing = notifyTarget !== '' && notifyTarget !== NOTIFY_NONE && !selectedNotifyRow
       const effectiveNotifySessionId = notifyTarget === NOTIFY_NONE
@@ -1181,6 +1247,32 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         })
         return () => { cancelled = true }
       }, [projectsEpoch])
+
+      // Server processes are owned by the Host plugin, not by this page. Poll
+      // their state so the header badge also notices starts/stops performed
+      // outside the open dialog, and refresh immediately after an action.
+      useEffect(() => {
+        let cancelled = false
+        async function loadServers() {
+          try {
+            const data = await requestJson('/servers')
+            if (cancelled) return
+            setServers(Array.isArray(data.servers) ? data.servers : [])
+            setServersError('')
+            setServersLoading(false)
+          } catch (error) {
+            if (cancelled) return
+            setServersError(errorMessage(error))
+            setServersLoading(false)
+          }
+        }
+        loadServers()
+        const timer = setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          loadServers()
+        }, 8000)
+        return () => { cancelled = true; clearInterval(timer) }
+      }, [serversEpoch])
 
       useEffect(() => {
         if (!projectId) return
@@ -1536,9 +1628,60 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
 
       function refreshAll() {
         setProjectsEpoch((value) => value + 1)
+        setServersEpoch((value) => value + 1)
         setDocsEpoch((value) => value + 1)
         setReviewEpoch((value) => value + 1)
         setPlanEpoch((value) => value + 1)
+      }
+
+      function openServers() {
+        setServersOpen(true)
+        setServersActionError('')
+        setServersEpoch((value) => value + 1)
+      }
+
+      function closeServers() {
+        if (Object.keys(serversBusy).length > 0) return
+        setServersOpen(false)
+        setServersActionError('')
+      }
+
+      async function runServerAction(projectIdToAct, action) {
+        const row = servers.find((server) => server.projectId === projectIdToAct)
+        const label = (row && row.label) || projectIdToAct
+        setServersBusy((previous) => ({ ...previous, [projectIdToAct]: action }))
+        setServersActionError('')
+        try {
+          const data = await requestJson(
+            '/projects/' + encodeURIComponent(projectIdToAct) + '/server/' + action,
+            { method: 'POST' },
+          )
+          if (data.server) {
+            setServers((previous) => previous.map((server) => (
+              server.projectId === projectIdToAct ? data.server : server
+            )))
+          }
+          setNotice({
+            kind: 'ok',
+            text: t(action === 'start' ? 'serverStarted' : 'serverStoppedNotice', { project: label }),
+          })
+          setServersEpoch((value) => value + 1)
+          setProjectsEpoch((value) => value + 1)
+          setDocsEpoch((value) => value + 1)
+          setReviewEpoch((value) => value + 1)
+        } catch (error) {
+          setServersActionError(t(action === 'start' ? 'serverStartFailed' : 'serverStopFailed', {
+            error: errorMessage(error),
+          }))
+          setServersEpoch((value) => value + 1)
+          setProjectsEpoch((value) => value + 1)
+        } finally {
+          setServersBusy((previous) => {
+            const next = { ...previous }
+            delete next[projectIdToAct]
+            return next
+          })
+        }
       }
 
       function openAddDocument() {
@@ -2845,6 +2988,118 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         ),
       ) : null
 
+      const serversDialog = serversOpen ? h('div', {
+        className: 'zyr-modal-backdrop',
+        onClick: (event) => { if (event.target === event.currentTarget) closeServers() },
+      },
+        h('div', {
+          className: 'zyr-modal zyr-servers-dialog',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('serversTitle'),
+          'aria-busy': serversLoading || serversBusyCount > 0 ? 'true' : 'false',
+        },
+          h('div', { className: 'zyr-modal-head' },
+            h('div', null,
+              h('h2', { className: 'zyr-modal-title' }, t('serversTitle')),
+              h('p', { className: 'zyr-adddoc-hint' }, t('serversHint')),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'zyr-iconbtn',
+              'aria-label': t('close'),
+              title: t('close'),
+              disabled: serversBusyCount > 0,
+              onClick: closeServers,
+            }, '×'),
+          ),
+          h('div', { className: 'zyr-modal-body' },
+            serversActionError
+              ? h('div', { className: 'zyr-error', role: 'alert' }, serversActionError)
+              : null,
+            serversError
+              ? h('div', { className: 'zyr-error', role: 'alert' }, t('serverStatusFailed', { error: serversError }))
+              : null,
+            serversLoading && servers.length === 0
+              ? h('div', { className: 'zyr-empty' }, t('loading'))
+              : null,
+            !serversLoading && servers.length === 0 && !serversError
+              ? h('div', { className: 'zyr-empty' }, t('noServers'))
+              : null,
+            servers.length > 0
+              ? h('div', { className: 'zyr-servers-list' }, servers.map((server) => {
+                const busy = serversBusy[server.projectId] || ''
+                const label = server.label || server.projectId
+                const running = server.state === 'running'
+                const showStop = running || (server.state === 'error' && server.stoppable)
+                const stateLabel = running
+                  ? t('serverRunning')
+                  : server.state === 'stopped' ? t('serverStopped') : t('serverError')
+                const stopTitle = !server.stoppable ? t('serverStopUnavailable') : t('serverStop')
+                const startTitle = server.startable
+                  ? t('serverStart')
+                  : (server.startError === 'server-script-not-found' || server.startError === 'server-config-invalid')
+                    ? t('serverStartUnavailable')
+                    : t('serverStartBlocked')
+                return h('div', { key: server.projectId, className: 'zyr-server-card' },
+                  h('div', { className: 'zyr-server-info' },
+                    h('div', { className: 'zyr-server-name' }, label),
+                    h('div', { className: 'zyr-server-meta' },
+                      server.url + (server.pid ? ' · PID ' + server.pid : '')),
+                    server.detail
+                      ? h('div', { className: 'zyr-server-detail' }, server.detail)
+                      : null,
+                    !server.startable && server.startError
+                      ? h('div', { className: 'zyr-server-detail' }, t('serverStartUnavailable'))
+                      : null,
+                  ),
+                  h('div', { className: 'zyr-server-actions' },
+                    h('span', { className: 'zyr-serverstate', 'data-state': server.state },
+                      h('span', { className: 'zyr-serverdot', 'data-state': server.state, 'aria-hidden': true }),
+                      stateLabel,
+                    ),
+                    showStop
+                      ? h('button', {
+                        type: 'button',
+                        className: 'zyr-btn zyr-btn-outline zyr-btn-sm',
+                        disabled: busy !== '' || !server.stoppable,
+                        title: stopTitle,
+                        'aria-label': t('serverStop') + ' ' + label,
+                        onClick: () => runServerAction(server.projectId, 'stop'),
+                      }, busy === 'stop' ? t('serverStopping') : t('serverStop'))
+                      : h('button', {
+                        type: 'button',
+                        className: 'zyr-btn zyr-btn-outline zyr-btn-sm',
+                        disabled: busy !== '' || !server.startable,
+                        title: startTitle,
+                        'aria-label': t('serverStart') + ' ' + label,
+                        onClick: () => runServerAction(server.projectId, 'start'),
+                      }, busy === 'start' ? t('serverStarting') : t('serverStart')),
+                  ),
+                )
+              }))
+              : null,
+          ),
+          h('div', { className: 'zyr-modal-foot' },
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              disabled: serversLoading,
+              onClick: () => {
+                setServersEpoch((value) => value + 1)
+                setProjectsEpoch((value) => value + 1)
+              },
+            }, t('refresh')),
+            h('button', {
+              type: 'button',
+              className: 'zyr-btn zyr-btn-outline',
+              disabled: serversBusyCount > 0,
+              onClick: closeServers,
+            }, t('close')),
+          ),
+        ),
+      ) : null
+
       return h('div', {
         className: 'zyr-root',
         onMouseUp: scheduleCapture,
@@ -2873,6 +3128,20 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
                   'aria-pressed': view === 'plan' ? 'true' : 'false',
                   onClick: () => switchView('plan'),
                 }, t('viewPlan')),
+              ),
+              h('button', {
+                type: 'button',
+                className: 'zyr-btn zyr-btn-sm zyr-serverbtn',
+                'aria-haspopup': 'dialog',
+                'aria-expanded': serversOpen ? 'true' : 'false',
+                'aria-label': t('serversTitle'),
+                title: t('serversTitle'),
+                onClick: openServers,
+              },
+                h('span', { className: 'zyr-serverdot', 'data-state': serverDotState, 'aria-hidden': true }),
+                servers.length > 0
+                  ? t('serversCount', { up: serversRunning, total: servers.length })
+                  : t('servers'),
               ),
             ),
             h('div', { className: 'zyr-controls' },
@@ -3018,6 +3287,7 @@ html[data-platform="darwin"] .zyr-header{padding-top:calc(28px + var(--dsh-frame
         docPickerDialog,
         addDocDialog,
         manageDialog,
+        serversDialog,
         notice
           ? h('div', { className: 'zyr-toast', 'data-kind': notice.kind || 'neutral', role: 'status' }, notice.text)
           : null,

@@ -60,14 +60,49 @@ then shows `Could not load documents: HTTP 404` while the bundle row still
 looks active). The `inject` list is covered by a host test.
 
 The two standalone `tools/doc_review/server.py` processes are independent of
-DSH and do not survive an app upgrade/restart. If the panel loads but shows
-`fetch failed` with `0 docs`, check and restart them from the zyagent checkout:
+DSH. Servers started from the Workbench are detached and normally keep running
+across a DSH restart; after a reboot or an externally killed process, use the
+Services dialog (below) to check status and start them again. If the panel
+loads but shows `fetch failed` with `0 docs`, the dialog shows which server is
+down. A manual start from the zyagent checkout still works and is recognized:
 
 ```sh
 python3 -B tools/doc_review/server.py --host 100.64.0.1 --port 12627
 python3 -B tools/doc_review/server.py --host 100.64.0.1 --port 12628 \
   --root /Users/zhou/workspace/dsh-plugin-pack
 ```
+
+### Server process control
+
+The Workbench header has a `Services n/m` button (zh `服务 n/m`) with a status
+dot. It opens a per-project dialog listing each review server's URL, PID and
+state (`Running` / `Stopped` / `Unavailable`) with Start/Stop buttons. The
+badge is also polled every 8 seconds, so the dialog and dot reflect servers
+started or stopped outside the open dialog. The dialog is a bottom sheet on
+narrow screens.
+
+- **Start** runs `python3 <script> --host <reviewServerUrl host> --port
+  <reviewServerUrl port> --root <repoRoot>` with `DOC_REVIEW_NOTIFY_URL` and
+  `DOC_REVIEW_SESSION_ID` removed from the inherited environment. The child is
+  detached (own process group), its stdout/stderr go to a per-project log, and
+  Start waits up to 8s for `GET /api/reviews` to answer with a `docs` array.
+  A server already answering is treated as running; a leftover process that is
+  alive but not answering must be stopped first.
+- **Status** is `running` when `GET /api/reviews` returns a valid docs payload,
+  `stopped` when the connection is refused, and `error` for an HTTP error,
+  timeout, or an alive process that is not serving. The probe timeout is 1.5s.
+- **Stop** uses the recorded PID when available; for a server started outside
+  the plugin it discovers the listening PID with `lsof` (or `ss` on Linux) and
+  only accepts a command line that names `doc_review/server.py` (or the
+  configured script) and the configured `--port`. It sends SIGTERM, escalates
+  to SIGKILL after 3s, waits for the process to exit, removes the PID file and
+  verifies that the port stops answering. If no process can be identified,
+  Stop is disabled instead of killing an unknown listener.
+- The PID/endpoint metadata is stored per project as
+  `~/.dsh/doc-review-servers/<projectId>.json` (mode 0600) and logs are in
+  `~/.dsh/doc-review-servers/logs/<projectId>.log`; override the directory with
+  `serverStateDir`. A later Host instance re-validates the PID and its command
+  line before treating the process as managed.
 
 ## Task tree view
 
@@ -105,6 +140,10 @@ restarted server also runs without the old `DOC_REVIEW_NOTIFY_URL` /
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/projects` | every configured project with its docs, `open`/`total` counts, and per-project `error` if that review server is down |
+| GET | `/servers` | every project's review server `{state, pid, managed, startable, stoppable, detail, script, log, …}` |
+| GET | `/projects/<pid>/server` | one project's review server status |
+| POST | `/projects/<pid>/server/start` | detached-start the configured `server.py` from `reviewServerUrl` host/port + `repoRoot`; waits for readiness; 409/502/504 errors |
+| POST | `/projects/<pid>/server/stop` | SIGTERM → SIGKILL the recorded or discovered listener PID, then verify it stopped |
 | GET | `/projects/<pid>/docs` | that project's review document list + counts + `standaloneUrl` |
 | GET | `/projects/<pid>/docs/<slug>` | one review's notes (`/api/reviews/<slug>` on that project's server) |
 | GET | `/projects/<pid>/docs/<slug>/document` | rendered fragment: scoped CSS + HTML + `reviewable` |
@@ -336,7 +375,9 @@ the plugin's row config.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `projects` | `zyagent` at `12627`, `dsh-plugin-pack` at `12628` | list of `{id, label, reviewServerUrl, repoRoot}`; ids must match `[A-Za-z0-9][A-Za-z0-9_-]{0,31}` and stay unique |
+| `projects` | `zyagent` at `12627`, `dsh-plugin-pack` at `12628` | list of `{id, label, reviewServerUrl, repoRoot, server?}`; ids must match `[A-Za-z0-9][A-Za-z0-9_-]{0,31}` and stay unique |
+| `server` (per project or top-level fallback) | `{script: '<repoRoot>/tools/doc_review/server.py', python: 'python3', args: []}` | process-control config for that review server; relative `script` resolves against `repoRoot`, `--host`/`--port` come from `reviewServerUrl`, `--root` is `repoRoot`; `args` is prepended |
+| `serverStateDir` | `~/.dsh/doc-review-servers` | PID metadata and per-project server logs written by Start |
 | `reviewServerUrl` | `http://100.64.0.1:12627` | legacy single-project fallback; also fills a project entry that omits this field |
 | `repoRoot` | `/Users/zhou/workspace/zyagent` | legacy fallback; the tools use the same project config, and the followup text names the repo path |
 
@@ -367,8 +408,12 @@ project whose server is down only shows its own error card in the Review Center.
   traversal rejection. Document-management coverage: `_rename`/`_replace`/
   `delete` proxy payloads, preflight replace mode, invalid slug and
   doc-not-found. Project-file candidates: host-side .html scan/filter, safe
-  readback, traversal and missing-file rejection. The Host entry exports the
-  `webServer` / `tools` / `skills` service dependencies. Total: 32 tests.
+  readback, traversal and missing-file rejection. Server-control coverage:
+  `/servers` status, start (detached process with the configured script and
+  `--root`), idempotent start, stop (process gone, port released, PID file
+  removed), and stopping a server started outside the plugin through listener
+  PID discovery. The Host entry exports the `webServer` / `tools` / `skills`
+  service dependencies. Total: 34 tests.
 - `python3 -m unittest discover -s tools/doc_review -p "test_server.py"` in
   zyagent — 3 tests for server-side `rename_document` notes migration,
   replace-preserving notes, slug conflict and delete removing notes.
@@ -421,6 +466,16 @@ project whose server is down only shows its own error card in the Review Center.
   390 run repeated rename → replace → delete for a `mobile-manage-test` doc;
   the Manage sheet was 390×776 with `innerWidth = clientWidth = scrollWidth =
   390`. All temporary HTML and notes JSON were removed.
+- Live server control (2026-12-27): the two servers that were started outside
+  the plugin (`12627` PID 28861, `12628` PID 28875) were shown as Running in
+  the Servers dialog and stopped from it; Start then launched them detached
+  under the plugin (new PIDs 32389 and 32200, parent DSH, own PGID, no notify
+  env), and `12627` returned 4 docs while `12628` returned `todo`. The dialog
+  showed the new PIDs as managed; PID files and logs were under
+  `~/.dsh/doc-review-servers`. At 390×844 the header stayed 159px with body
+  637px and `innerWidth = clientWidth = scrollWidth = 390`; the Services button
+  shared the tabs row and the servers dialog was a 390×322 bottom sheet with
+  both rows and Start/Stop buttons inside the viewport.
 - Live 390 four-fix pass (Tailscale `100.64.0.1:3082`): Document is a custom
   in-page picker (4 rows with title/slug/open/total and Current marker), not a
   native select. Add document lists host project files via `_project-files`

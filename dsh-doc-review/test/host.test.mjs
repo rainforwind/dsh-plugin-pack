@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -11,6 +13,7 @@ import { articleText, locateQuote } from '../lib/document-text.js'
 
 const SLUG = 'ui-data-foundation'
 const LIVE = 'session-live'
+const FAKE_SERVER = path.join(import.meta.dirname, 'fixtures', 'fake-review-server.mjs')
 const HTML = '<!doctype html><html><head><title>Review</title><style>.doc h1{color:red}:root{--bg:#fff}</style></head><body><article class="doc"><h1>Hello</h1></article><script>window.__DOC_REVIEW__={};</script></body></html>'
 const REVIEW_PAGE = '<!doctype html><html><head><title>Test Doc</title></head><body><article class="doc"><h1>Heading</h1><p>Hello &amp; <em>anchor</em> world.</p><p>repeat word and repeat word.</p></article></body></html>'
 
@@ -238,12 +241,13 @@ test('normalizeProjects keeps the legacy single-project config and validates mul
     label: 'zyagent',
     reviewServerUrl: 'http://review.test',
     repoRoot: '/repo',
+    server: { script: '/repo/tools/doc_review/server.py', python: 'python3', args: [] },
   })
 
   const projects = normalizeProjects({
     projects: [
       { id: 'zyagent', label: 'zyagent', reviewServerUrl: 'http://a.test/', repoRoot: '/a' },
-      { id: 'dsh-plugin-pack', reviewServerUrl: 'http://b.test/' },
+      { id: 'dsh-plugin-pack', reviewServerUrl: 'http://b.test/', repoRoot: '/b' },
       { id: 'bad id', reviewServerUrl: 'http://bad.test' },
       { id: 'zyagent', label: 'duplicate', reviewServerUrl: 'http://dup.test' },
     ],
@@ -251,6 +255,33 @@ test('normalizeProjects keeps the legacy single-project config and validates mul
   assert.deepEqual(projects.map((project) => project.id), ['zyagent', 'dsh-plugin-pack'])
   assert.equal(projects[1].label, 'dsh-plugin-pack')
   assert.equal(projects[1].reviewServerUrl, 'http://b.test')
+  assert.equal(projects[0].server.script, '/a/tools/doc_review/server.py')
+  assert.equal(projects[1].server.script, '/b/tools/doc_review/server.py')
+
+  const custom = normalizeProjects({
+    projects: [{
+      id: 'custom',
+      repoRoot: '/repo/custom',
+      server: {
+        script: '../../zyagent/tools/doc_review/server.py',
+        python: '/usr/bin/python3',
+        args: ['--verbose', 42],
+      },
+    }],
+  })
+  assert.deepEqual(custom[0].server, {
+    script: '/zyagent/tools/doc_review/server.py',
+    python: '/usr/bin/python3',
+    args: ['--verbose'],
+  })
+
+  const fallbackServer = normalizeProjects({
+    reviewServerUrl: 'http://single.test',
+    repoRoot: '/single',
+    server: { script: '/shared/server.py', python: 'python3.12' },
+  })
+  assert.equal(fallbackServer[0].server.script, '/shared/server.py')
+  assert.equal(fallbackServer[0].server.python, 'python3.12')
 
   const fallback = normalizeProjects({ projects: [{ id: 'bad id' }] })
   assert.equal(fallback[0].id, 'zyagent')
@@ -807,6 +838,153 @@ test('doc_review_delete deletes a located note through the review server', async
   assert.equal(value.deleted, true)
   assert.equal(value.doc, 'doc-a')
   assert.ok(calls.some((call) => call.method === 'DELETE' && call.pathname === '/api/reviews/doc-a/notes/n-1'))
+})
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+async function waitForReviewServer(base, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(base + '/api/reviews')
+      if (response.ok) return true
+    } catch { /* not listening yet */ }
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  }
+  return false
+}
+
+function processAliveForTest(pid) {
+  try { process.kill(pid, 0); return true } catch { return false }
+}
+
+test('server control routes report status and start/stop a managed review server process', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'dsh-doc-review-server-'))
+  const port = await freePort()
+  const base = 'http://127.0.0.1:' + port
+  let pid = null
+  t.after(async () => {
+    if (pid && processAliveForTest(pid)) {
+      try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
+    }
+    await rm(dir, { recursive: true, force: true })
+  })
+  const { route } = makeHarness({
+    reviewServerUrl: 'http://unused.test',
+    repoRoot: dir,
+    serverStateDir: path.join(dir, 'state'),
+    projects: [{
+      id: 'demo',
+      label: 'Demo',
+      reviewServerUrl: base,
+      repoRoot: dir,
+      server: { script: FAKE_SERVER, python: process.execPath },
+    }],
+  })
+
+  let response = await call(route, { url: '/zyagent-doc-review/api/servers' })
+  assert.equal(response.status, 200)
+  let server = JSON.parse(response.body).servers[0]
+  assert.equal(server.projectId, 'demo')
+  assert.equal(server.state, 'stopped')
+  assert.equal(server.startable, true)
+  assert.equal(server.startError, null)
+  assert.equal(server.pid, null)
+
+  response = await call(route, { method: 'POST', url: '/zyagent-doc-review/api/projects/demo/server/start' })
+  assert.equal(response.status, 200)
+  server = JSON.parse(response.body).server
+  assert.equal(server.state, 'running')
+  assert.equal(server.managed, true)
+  assert.equal(server.stoppable, true)
+  assert.ok(Number.isInteger(server.pid) && server.pid > 0)
+  pid = server.pid
+  assert.equal(processAliveForTest(pid), true)
+
+  response = await call(route, { url: '/zyagent-doc-review/api/servers' })
+  assert.equal(JSON.parse(response.body).servers[0].state, 'running')
+  assert.equal(JSON.parse(response.body).servers[0].pid, pid)
+
+  response = await call(route, { method: 'POST', url: '/zyagent-doc-review/api/projects/demo/server/start' })
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(response.body).server.pid, pid)
+
+  response = await call(route, { method: 'POST', url: '/zyagent-doc-review/api/projects/demo/server/stop' })
+  assert.equal(response.status, 200)
+  server = JSON.parse(response.body).server
+  assert.equal(server.state, 'stopped')
+  assert.equal(server.pid, null)
+  assert.equal(processAliveForTest(pid), false)
+  pid = null
+  assert.equal(await waitForReviewServer(base, 300), false)
+
+  response = await call(route, { url: '/zyagent-doc-review/api/servers' })
+  assert.equal(JSON.parse(response.body).servers[0].state, 'stopped')
+
+  response = await call(route, { method: 'POST', url: '/zyagent-doc-review/api/projects/demo/server/stop' })
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(response.body).server.state, 'stopped')
+})
+
+test('server control stops a review server that was started outside the plugin', async (t) => {
+  const hasLsof = spawnSync('lsof', ['-v'], { stdio: 'ignore' }).status === 0
+  const hasSs = spawnSync('ss', ['-V'], { stdio: 'ignore' }).status === 0
+  if (!hasLsof && !hasSs) {
+    t.skip('lsof and ss are unavailable; listener PID discovery cannot run')
+    return
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), 'dsh-doc-review-external-'))
+  const port = await freePort()
+  const base = 'http://127.0.0.1:' + port
+  const child = spawn(process.execPath, [
+    FAKE_SERVER, '--host', '127.0.0.1', '--port', String(port), '--root', dir,
+  ], { stdio: 'ignore' })
+  t.after(async () => {
+    try { child.kill('SIGKILL') } catch { /* already gone */ }
+    await rm(dir, { recursive: true, force: true })
+  })
+  assert.equal(await waitForReviewServer(base), true)
+
+  const { route } = makeHarness({
+    reviewServerUrl: 'http://unused.test',
+    repoRoot: dir,
+    serverStateDir: path.join(dir, 'state'),
+    projects: [{
+      id: 'external',
+      label: 'External',
+      reviewServerUrl: base,
+      repoRoot: dir,
+      server: { script: FAKE_SERVER, python: process.execPath },
+    }],
+  })
+
+  let response = await call(route, { url: '/zyagent-doc-review/api/servers' })
+  assert.equal(response.status, 200)
+  let server = JSON.parse(response.body).servers[0]
+  assert.equal(server.state, 'running')
+  assert.equal(server.managed, false)
+  assert.equal(server.pid, child.pid)
+  assert.equal(server.stoppable, true)
+
+  response = await call(route, { method: 'POST', url: '/zyagent-doc-review/api/projects/external/server/stop' })
+  assert.equal(response.status, 200)
+  server = JSON.parse(response.body).server
+  assert.equal(server.state, 'stopped')
+  assert.equal(server.pid, null)
+  const exitDeadline = Date.now() + 2000
+  while (Date.now() < exitDeadline && processAliveForTest(child.pid)) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  assert.equal(processAliveForTest(child.pid), false)
 })
 
 test('the legacy notify route stays silent for a claimed UI note and follows up unclaimed notes', async () => {
