@@ -246,6 +246,11 @@ await test('the slot lands on the sidebar footer', async () => {
   assert.equal(intervalMs[0], 3000)
 })
 
+await test('the client declares the DSH 0.4 std:timer service key', async () => {
+  assert.ok(plugin.inject.includes('std:timer'), 'must declare std:timer for ctx.interval')
+  assert.ok(!plugin.inject.includes('timer'), 'the removed timer service key must not remain')
+})
+
 await test('the session on screen resolves from byId / retainedBy.mainView', async () => {
   // The snapshot has no `.current`; reading one used to yield null always.
   assert.ok(posted().length > 0, 'mark-viewed was never sent')

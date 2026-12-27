@@ -23,6 +23,7 @@ Favicon + 侧边栏角标：实时显示**运行中**的会话/后台任务数�
 - **跳转**：`ctx.get('uiWorkspace').openSession(sessionId)`。`sessions` 服务只有 `retain` / `using` / `binding` / `retainInfo`，**没有** `open()`。
 - **任务**：`jobs.events.subscribe({ owners: 'all' }, listener)`，事件形如 `{ type, job }`（`output` 事件只有 `id`）；任务视图是 `{ id, status, owner, ... }`，没有 `reported`。
 - **子代理**：`subagent/start` 的载荷是 `{ runId, provider, id, local }`，`id` 即子会话 id，**没有** `sessionId` 字段。
+- **timer**：DSH 0.4 起服务键由 `timer` 改为 `std:timer`；客户端必须以 `inject: ["std:timer", "sessions"]` 声明，`ctx.interval` 调用方式不变。
 
 ### favicon
 

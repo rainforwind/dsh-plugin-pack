@@ -7,7 +7,9 @@ window.__ModuleLoader__.load({ id: "dsh-task-badge", factory: (require) => {
   let React = require("react");
 
   const name = "dsh-task-badge-client";
-  const inject = ["timer", "sessions"];
+  // DSH 0.4 moved the timer service key to the std namespace. The helper is
+  // still ctx.interval, but without this declaration the plugin never activates.
+  const inject = ["std:timer", "sessions"];
 
   // ── locale ───────────────────────────────────────────────────────────────
 
